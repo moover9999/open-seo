@@ -137,6 +137,37 @@ describe("portal routes", () => {
     });
   });
 
+  it("renews the session with the portal and sets the new token as the cookie", async () => {
+    const old = await token();
+    const portal = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        success: true,
+        token: await token({ roles: ["operator"] }),
+        expiresIn: 600,
+      }),
+    );
+    const response = await handleTorchPortalRequest(
+      new Request("https://seo.example.com/torch/refresh", {
+        method: "POST",
+        headers: {
+          Cookie: `torch_session=${old}`,
+          "Sec-Fetch-Site": "same-origin",
+        },
+      }),
+      { apiUrl: API, getKey, fetchImpl: portal },
+    );
+    expect(response?.status).toBe(200);
+    const cookie = response?.headers.get("set-cookie") ?? "";
+    expect(cookie).toMatch(/^torch_session=.+Max-Age=600/);
+    expect(cookie).not.toContain(encodeURIComponent(old));
+    expect(String(portal.mock.calls[0]?.[0])).toBe(
+      `${API}/v1/apps/session/refresh`,
+    );
+    expect(
+      new Headers(portal.mock.calls[0]?.[1]?.headers).get("authorization"),
+    ).toBe(`Bearer ${old}`);
+  });
+
   it("sets no cookie when the portal returns a token this app would refuse", async () => {
     const portal = vi.fn<typeof fetch>(async () =>
       Response.json({
