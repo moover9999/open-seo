@@ -67,3 +67,47 @@ Do not mine an entire session for papercuts or start a broad cleanup unless the 
 Reviewer context lives in `docs/maintainers/review-guidelines.md`: the hard invariants (tenant scoping, dual-dialect persistence, billing seams, SSRF handling) and the false-positive controls that keep reviewers from flagging intentional behavior. After a merge-ready or other code review verifies a finding, add to that file only when the finding exposes a recurring or high-risk repository invariant that existing context and automated checks do not capture. Do not promote one-off bugs or preferences into permanent review rules.
 
 Changes to `AGENTS.md`, `.claude/CLAUDE.md`, `.agents/skills/**`, `.github/**`, and `docs/maintainers/review-guidelines.md` alter the review control plane and must receive explicit maintainer review. CODEOWNERS requests that review; where repository settings allow, enable GitHub's requirement for code-owner approval.
+
+<!-- torch-app:start -->
+
+# Torch Labs portal app
+
+This project is an internal app for the Torch Labs portal. **Sign-in, people and roles come from the
+portal; this app never builds its own.**
+
+- App key: `open_seo` · Title: open seo · Lives at: https://open-seo.example.com/ · Type: `confidential`
+- Manifest: `torch.app.json`. SDK (vendored, zero dependencies): `.torch/`
+- **Procedure to follow: `.claude/skills/torch-app-builder/SKILL.md`** (full reference in its `references/`).
+  Latest rules, if you can fetch URLs: https://hrm.trytorchlabs.com/sdk/llms.txt
+
+## Rules
+
+1. Never build auth: no passwords, user tables, token signing or admin flags. Use the SDK.
+2. Never read or use the portal's own session (`torch_employee_session`), an admin token, or an HR
+   service key (`tl_agent_...`). The app only holds its own token.
+3. Check roles on the **server**. Anything that spends money, deletes data or holds keys needs its own role.
+4. An app with `"signIn": "pkce"` (the default) has no client secret at all. An older app with
+   `"signIn": "secret"` keeps its client secret (`tl_app_...`) only in the server's environment as
+   `TORCH_CLIENT_SECRET`: never in browser code, git, logs or chat.
+5. HR data is opt-in and least-privilege. Ask for it only through `"scopes"` in `torch.app.json` (`torch-app scopes` lists
+   them: `employment:read`, `org:read`, `schedule:read`, `leave:read`, `directory:read`, `team:read`), request only what a feature needs,
+   and make the app work without it (`Torch.hasScope('<scope>')` / `req.torch.hasScope('<scope>')`): an admin may not have
+   approved it and each person may say no. Never store or log HR data longer than needed.
+6. Do not weaken a check to make verification pass.
+7. Do not push, merge, deploy or set secrets unless the human asked. Work on a branch.
+
+## Commands
+
+```bash
+node .torch/bin/torch-app.js validate                 # check torch.app.json
+node .torch/bin/torch-app.js mock --manifest torch.app.json   # local stand-in portal (sign in as test people)
+node .torch/bin/torch-app.js verify --url http://127.0.0.1:<port>/ --mock-api http://127.0.0.1:4010
+```
+
+`verify` runs the same automated checks the portal runs on submission. It must print `Verification PASSED`
+before the app is registered. A project paired from the Build an app page (`.torch-pairing.json` exists) is
+already registered: once the human has deployed it, run `node .torch/bin/torch-app.js ship`. Otherwise a person
+registers it in the portal: **Developer console -> Register an app** (https://hrm.trytorchlabs.com/developer-console.html).
+Never print, commit or paste `.env.local` or `.torch-pairing.json`. Step-by-step page: https://hrm.trytorchlabs.com/build-an-app.html
+
+<!-- torch-app:end -->

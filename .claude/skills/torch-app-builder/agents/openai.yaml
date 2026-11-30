@@ -1,0 +1,7 @@
+interface:
+  display_name: "Torch App Builder"
+  short_description: "Build an internal app that uses HR sign-in and roles"
+  default_prompt: "Use $torch-app-builder to build an internal app on the Torch HR system with its sign-in and roles."
+
+policy:
+  allow_implicit_invocation: true

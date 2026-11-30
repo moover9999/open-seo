@@ -20,7 +20,10 @@ services:
       - CLOUDFLARE_INCLUDE_PROCESS_ENV=true
       - PORT=${PORT:-3001}
       - ALLOWED_HOST=${ALLOWED_HOST:-}
-      - AUTH_MODE=local_noauth
+      # Fork-specific: set AUTH_MODE=torch_portal to require Torch Labs portal
+      # sign-in (operator role). Unset keeps the old no-login behaviour.
+      - AUTH_MODE=${AUTH_MODE:-local_noauth}
+      - TORCH_API_URL=${TORCH_API_URL:-}
       - OPENSEO_TELEMETRY_DISABLED=${OPENSEO_TELEMETRY_DISABLED:-}
       - DO_NOT_TRACK=${DO_NOT_TRACK:-}
       - DATAFORSEO_API_KEY=${DATAFORSEO_API_KEY}

@@ -1,0 +1,32 @@
+{
+  "key": "open_seo",
+  "title": "open seo",
+  "description": "Seo tool",
+  "tagline": "",
+  "category": "Internal",
+  "icon": "",
+  "color": "",
+  "launchUrl": "https://seo.trytorchlabs.com/",
+  "allowedOrigins": ["https://seo.trytorchlabs.com"],
+  "clientType": "confidential",
+  "signIn": "pkce",
+  "roles": [
+    {
+      "key": "operator",
+      "label": "Operator",
+      "description": "Can use OpenSEO: run keyword research and audits (which spend DataForSEO and OpenRouter credit), and change or delete saved data."
+    }
+  ],
+  "access": [],
+  "scopes": [],
+  "verification": {
+    "protectedPaths": ["/api/me"],
+    "roleRoutes": [
+      {
+        "path": "/api/me/operator",
+        "role": "operator"
+      }
+    ],
+    "healthPath": "/api/health"
+  }
+}

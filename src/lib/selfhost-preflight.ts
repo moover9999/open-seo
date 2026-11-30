@@ -86,6 +86,20 @@ function checkAuthMode(env: EnvRecord, items: PreflightItem[]): void {
     return;
   }
 
+  if (mode === "torch_portal") {
+    const api = get(env, "TORCH_API_URL");
+    const badApi = api !== undefined && !/^https?:\/\/[^/\s]+\/?$/.test(api);
+    items.push({
+      key: "auth",
+      name: "AUTH_MODE",
+      level: badApi ? "fail" : "ok",
+      message: badApi
+        ? "TORCH_API_URL must be the portal's API address, like https://hr.trytorchlabs.com."
+        : "torch_portal — signed in through the Torch Labs portal; the operator role is required to use the app",
+    });
+    return;
+  }
+
   if (mode === "everyapp") {
     // The gateway mints each identity for the Worker's name
     // (EVERYAPP_AUDIENCE); only local dev falls back to the app id.

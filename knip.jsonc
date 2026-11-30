@@ -38,6 +38,8 @@
     "**/*.{js,mjs,ts,tsx}",
     "!src/routeTree.gen.ts",
     "!web/**",
+    // The vendored Torch Labs portal SDK (.torch/), updated by `torch-app update`.
+    "!.torch/**",
     // Alchemy state/bundle artifacts (gitignored)
     "!.alchemy/**",
     "!tests/badseo/**",

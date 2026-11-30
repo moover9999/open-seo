@@ -26,6 +26,8 @@ import { requestWithPublicOrigin } from "@/server/mcp/public-origin";
 import { MCP_ROUTE } from "@/server/mcp/context";
 import { withPgClient } from "@/db";
 import { ENFORCED_CSP, reportOnlyCsp } from "@/server/lib/csp";
+import { getTorchApiUrl } from "@/server/torch-portal/identity";
+import { handleTorchPortalRequest } from "@/server/torch-portal/routes";
 import { withDataforseoSlots } from "@/server/lib/dataforseo/request-slots";
 import {
   AUTUMN_WEBHOOK_PATH,
@@ -225,6 +227,18 @@ async function handleAppRequest(
     }
     if (pathname === "/api/standalone/admin") {
       return handleOperatorRequest(publicRequest);
+    }
+  }
+
+  // AUTH_MODE=torch_portal: sign-in endpoints, /api/me, and no MCP endpoint
+  // (it has no accounts to issue its own tokens to).
+  if (authMode === "torch_portal") {
+    const handled = await handleTorchPortalRequest(publicRequest, {
+      apiUrl: getTorchApiUrl(env.TORCH_API_URL),
+    });
+    if (handled) return handled;
+    if (pathname === MCP_ROUTE) {
+      return new Response("Not found", { status: 404 });
     }
   }
 

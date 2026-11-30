@@ -1,0 +1,6 @@
+{
+  "name": "torch-app-sdk",
+  "private": true,
+  "type": "module",
+  "description": "Vendored Torch Labs app SDK. Do not edit; refresh with torch-app update."
+}

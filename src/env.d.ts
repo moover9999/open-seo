@@ -33,7 +33,8 @@ declare namespace Cloudflare {
       | "local_noauth"
       | "hosted"
       | "password"
-      | "everyapp";
+      | "everyapp"
+      | "torch_portal";
     BYPASS_EMAIL_VERIFICATION?: string;
 
     // AUTH_MODE=everyapp: OpenSEO behind an Every App gateway. The deploy
@@ -53,6 +54,9 @@ declare namespace Cloudflare {
     // The Worker's name, which the gateway mints every identity for (`aud`).
     EVERYAPP_AUDIENCE?: string;
     TEAM_DOMAIN?: string;
+    // AUTH_MODE=torch_portal: the Torch Labs HR portal's API address. Defaults
+    // to https://hr.trytorchlabs.com; the token issuer must match it exactly.
+    TORCH_API_URL?: string;
     POLICY_AUD?: string;
     // Flagship app holding our feature flags (src/server/lib/featureFlags.ts).
     // Bound only on hosted production; everywhere else every flag reads off.
@@ -150,7 +154,8 @@ interface ImportMetaEnv {
     | "local_noauth"
     | "hosted"
     | "password"
-    | "everyapp";
+    | "everyapp"
+    | "torch_portal";
   readonly DATABASE_PROVIDER?: "d1" | "postgres";
   readonly BYPASS_EMAIL_VERIFICATION?: string;
   readonly POSTHOG_PUBLIC_KEY?: string;

@@ -11,7 +11,9 @@ import {
   getLastProjectId,
   setLastProjectId,
 } from "@/client/lib/active-project";
+import { AuthErrorCard } from "@/client/components/AuthErrorCard";
 import { getErrorCode } from "@/client/lib/error-messages";
+import { getClientAuthMode } from "@/lib/auth-mode";
 import {
   getCurrentAuthRedirectFromHref,
   getSignInSearch,
@@ -31,6 +33,16 @@ export const Route = createFileRoute("/_app/p/$projectId")({
 // browser only switches organization or gets bounced if it lands on a project
 // outside the active one (stale last-project id, foreign URL). Real authorization is enforced on every data
 // call; nothing sensitive renders from this check.
+// AUTH_MODE=torch_portal has no /sign-in page: a signed-out visitor, or one
+// without the operator role, gets the portal sign-in card instead of a redirect.
+function isTorchPortalAuthError(error: unknown) {
+  const code = getErrorCode(error);
+  return (
+    getClientAuthMode() === "torch_portal" &&
+    (code === "UNAUTHENTICATED" || code === "FORBIDDEN")
+  );
+}
+
 function useProjectAccessRedirect(projectId: string) {
   const navigate = useNavigate();
   const access = useQuery({
@@ -44,7 +56,7 @@ function useProjectAccessRedirect(projectId: string) {
   });
   const error = access.error;
   useEffect(() => {
-    if (!error) return;
+    if (!error || isTorchPortalAuthError(error)) return;
     if (getErrorCode(error) === "UNAUTHENTICATED") {
       void navigate({
         to: "/sign-in",
@@ -67,12 +79,12 @@ function useProjectAccessRedirect(projectId: string) {
       },
     );
   }, [error, navigate, projectId]);
-  return access.isSuccess;
+  return { hasAccess: access.isSuccess, error };
 }
 
 function ProjectLayout() {
   const { projectId } = Route.useParams();
-  const hasAccess = useProjectAccessRedirect(projectId);
+  const { hasAccess, error } = useProjectAccessRedirect(projectId);
 
   // Remember this as the last-visited project for the landing redirect, once
   // the access check confirms it's one of the org's projects.
@@ -90,6 +102,16 @@ function ProjectLayout() {
     if (!hasAccess || isSettingsPage) return;
     setLastProjectId(projectId);
   }, [projectId, hasAccess, isSettingsPage]);
+
+  if (isTorchPortalAuthError(error)) {
+    return (
+      <AuthErrorCard
+        error={error}
+        onRetry={() => window.location.reload()}
+        fallback={null}
+      />
+    );
+  }
 
   return <Outlet />;
 }

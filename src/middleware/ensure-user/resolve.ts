@@ -4,6 +4,7 @@ import { resolveCloudflareAccessContext } from "./cloudflareAccess";
 import { resolveLocalNoAuthContext } from "./delegated";
 import { resolveEveryAppContext } from "./everyApp";
 import { resolveHostedContext } from "./hosted";
+import { resolveTorchPortalContext } from "./torchPortal";
 import type { EnsuredUserContext } from "./types";
 
 // Resolves the authenticated user for a request's headers across every auth
@@ -21,6 +22,9 @@ export async function resolveUserContextFromHeaders(
   }
   if (authMode === "everyapp") {
     return resolveEveryAppContext(headers);
+  }
+  if (authMode === "torch_portal") {
+    return resolveTorchPortalContext(headers);
   }
   return resolveCloudflareAccessContext(headers);
 }

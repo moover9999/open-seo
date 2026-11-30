@@ -15,6 +15,7 @@ import {
 } from "@/client/components/ui/card";
 import { getClientAuthMode, usesBetterAuthClient } from "@/lib/auth-mode";
 import { getSignInHref, getSignInHrefForLocation } from "@/lib/auth-redirect";
+import { startTorchLogin } from "@/lib/torch-launch-script";
 
 const CLOUDFLARE_SETUP_GUIDE_URL =
   "https://github.com/every-app/open-seo/blob/main/docs/SELF_HOSTING_CLOUDFLARE.md#2-configure-authentication-and-secrets";
@@ -39,6 +40,19 @@ export function AuthErrorCard({
   fallback: ReactNode;
 }) {
   const errorCode = getErrorCode(error);
+  if (
+    getClientAuthMode() === "torch_portal" &&
+    (errorCode === "UNAUTHENTICATED" || errorCode === "FORBIDDEN")
+  ) {
+    return (
+      <div className="flex h-full min-w-0 flex-1 items-center justify-center p-4">
+        <TorchPortalCard
+          forbidden={errorCode === "FORBIDDEN"}
+          onRetry={onRetry}
+        />
+      </div>
+    );
+  }
   if (errorCode !== "AUTH_CONFIG_MISSING" && errorCode !== "UNAUTHENTICATED") {
     return fallback;
   }
@@ -55,6 +69,43 @@ export function AuthErrorCard({
         <UnauthenticatedErrorCard message={message} onRetry={onRetry} />
       )}
     </div>
+  );
+}
+
+// AUTH_MODE=torch_portal: people sign in through the Torch Labs portal, and
+// need its operator role to use OpenSEO (src/middleware/ensure-user/torchPortal.ts).
+function TorchPortalCard({
+  forbidden,
+  onRetry,
+}: {
+  forbidden: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <Card className="w-full max-w-md">
+      <CardHeader>
+        <CardTitle>
+          {forbidden ? "You need the operator role" : "Sign in with Torch Labs"}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4 text-muted-foreground">
+        <p>
+          {forbidden
+            ? "Your Torch Labs account can open OpenSEO but doesn't hold the operator role, which is what lets someone use it. Ask an admin to grant it, then try again."
+            : "OpenSEO signs people in through the Torch Labs portal. Open it from the portal's launcher, or sign in below."}
+        </p>
+      </CardContent>
+      <CardFooter className="justify-end gap-2">
+        <Button variant="ghost" onClick={onRetry}>
+          Try Again
+        </Button>
+        {forbidden ? null : (
+          <Button onClick={() => void startTorchLogin()}>
+            Sign in with Torch Labs
+          </Button>
+        )}
+      </CardFooter>
+    </Card>
   );
 }
 

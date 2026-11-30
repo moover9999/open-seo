@@ -98,6 +98,16 @@ export async function resolveSharedWorkspaceContext(
   };
 }
 
+// The one workspace local_noauth works in. AUTH_MODE=torch_portal uses it too,
+// so a deployment that switches to portal sign-in keeps the projects and data
+// it already has instead of opening onto an empty workspace.
+export function ensureLocalWorkspaceOrganization() {
+  return ensureDelegatedOrganizationForUser(
+    LOCAL_ADMIN_USER_ID,
+    LOCAL_ADMIN_EMAIL,
+  );
+}
+
 export async function resolveLocalNoAuthContext(): Promise<EnsuredUserContext> {
   return resolveDelegatedContext(LOCAL_ADMIN_USER_ID, LOCAL_ADMIN_EMAIL);
 }

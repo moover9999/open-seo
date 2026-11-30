@@ -19,3 +19,7 @@ src/worker-configuration.d.ts
 web/
 # rewritten by `stripe apps upload` in its own format
 deploy/stripe-app/stripe-app.json
+
+# the vendored Torch Labs portal SDK, updated by `torch-app update`
+.torch/
+.claude/skills/torch-app-builder/

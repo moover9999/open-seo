@@ -17,6 +17,11 @@ export const AUTH_MODES = [
   // Behind an Every App gateway, which signs each request's identity and
   // holds the provider keys (docs/maintainers/every-app.md).
   "everyapp",
+  // Behind the Torch Labs HR portal: people open OpenSEO from the portal's
+  // launcher, which hands the page a one-time code that this app trades for a
+  // signed token. The token's roles decide what they can do
+  // (src/server/torch-portal/). Opt-in: nothing changes until AUTH_MODE is set.
+  "torch_portal",
 ] as const;
 
 type AuthMode = (typeof AUTH_MODES)[number];

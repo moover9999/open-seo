@@ -53,3 +53,5 @@ dist/
 
 # built by `stripe apps upload`
 deploy/stripe-app/.build/
+.env.local
+.torch-pairing.json
