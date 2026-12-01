@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { CreateMcpHandlerOptions } from "agents/mcp/server";
 import { McpServer } from "@modelcontextprotocol/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,11 +9,13 @@ import {
 import {
   handleAuthenticatedOpenSeoMcpRequest,
   handleSelfHostedOpenSeoMcpRequest,
+  handleTorchSearchConsoleMcpRequest,
 } from "@/server/mcp/transport";
 
 const selfHostedAuthMocks = vi.hoisted(() => ({
   resolveCloudflareAccessContext: vi.fn(),
   resolveLocalNoAuthContext: vi.fn(),
+  ensureLocalWorkspaceOrganization: vi.fn(),
   createOpenSeoMcpServer: vi.fn(),
   createMcpHandler: vi.fn(),
 }));
@@ -37,6 +40,8 @@ vi.mock("@/middleware/ensure-user/cloudflareAccess", () => ({
 
 vi.mock("@/middleware/ensure-user/delegated", () => ({
   resolveLocalNoAuthContext: selfHostedAuthMocks.resolveLocalNoAuthContext,
+  ensureLocalWorkspaceOrganization:
+    selfHostedAuthMocks.ensureLocalWorkspaceOrganization,
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -383,5 +388,70 @@ describe("handleAuthenticatedOpenSeoMcpRequest", () => {
     );
 
     expect(response.status).toBe(403);
+  });
+});
+
+describe("Torch Search Console MCP transport", () => {
+  const credential = "a".repeat(64);
+  const projectId = "a4c8159c-4db3-4b38-9aef-10d6527e090a";
+  const config = {
+    OPENSEO_MCP_TOKEN_SHA256: createHash("sha256")
+      .update(credential)
+      .digest("hex"),
+    OPENSEO_MCP_PROJECT_ID: projectId,
+  };
+
+  it("keeps the route disabled without both settings", async () => {
+    const response = await handleTorchSearchConsoleMcpRequest(
+      createMcpRequest(),
+      {},
+      ctx,
+    );
+    expect(response.status).toBe(404);
+  });
+
+  it.each([
+    undefined,
+    "Bearer " + "b".repeat(64),
+    "Bearer " + config.OPENSEO_MCP_TOKEN_SHA256,
+  ])(
+    "denies missing, invalid, or hashed credentials before resolving the workspace",
+    async (authorization) => {
+      const request = createMcpRequest(
+        authorization ? { Authorization: authorization } : {},
+      );
+      const response = await handleTorchSearchConsoleMcpRequest(
+        request,
+        config,
+        ctx,
+      );
+      expect(response.status).toBe(401);
+      expect(
+        selfHostedAuthMocks.ensureLocalWorkspaceOrganization,
+      ).not.toHaveBeenCalled();
+    },
+  );
+
+  it("dispatches verified credentials with a single-project scope", async () => {
+    selfHostedAuthMocks.ensureLocalWorkspaceOrganization.mockResolvedValue(
+      "torch-workspace",
+    );
+    const request = createMcpRequest({ Authorization: `Bearer ${credential}` });
+    const response = await handleTorchSearchConsoleMcpRequest(
+      request,
+      config,
+      ctx,
+    );
+    expect(response.status).toBe(200);
+    expect(selfHostedAuthMocks.createOpenSeoMcpServer).toHaveBeenCalledWith({
+      [MCP_AUTH_CONTEXT_PROP]: {
+        organizationId: "torch-workspace",
+        gscProjectId: projectId,
+        role: "member",
+        baseUrl: "https://open-seo.test",
+        userId: "service:search-console",
+        userEmail: "search-console@localhost",
+      },
+    });
   });
 });

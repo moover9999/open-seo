@@ -17,6 +17,7 @@ export type ToolAuthContext = {
   // transport.ts. Self-host/delegated: one implicit user per org → "owner".
   role: string;
   scopes: string[];
+  gscProjectId?: string;
   // OAuth client id, the literal "api_key", or null for first-party callers
   // (self-host transports, SAM). See isHostedMcpClient.
   clientId: string | null;
@@ -60,6 +61,7 @@ const applicationAuthContextSchema = z.object({
   // clientId/scopes in transport.ts from authInfo instead of props.
   clientId: z.string().min(1).nullable().optional(),
   scopes: z.array(z.string()).optional(),
+  gscProjectId: z.uuid().optional(),
   // Raw request User-Agent, stamped per request by the transport. The only
   // client signal present on every call: initialize's clientInfo is not
   // visible on a later tools/call, and this transport never populates

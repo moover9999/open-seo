@@ -44,6 +44,16 @@ ALLOWED_HOST=yourdomain.com docker compose up -d
 
 You can also persist it in `.env`.
 
+## Search Console MCP with Torch portal sign-in
+
+With `AUTH_MODE=torch_portal`, the fork can serve `/mcp` with read access to one existing Search Console project. The web app continues to require Torch portal sign-in. Serve `/mcp` over HTTPS and keep the OpenSEO backend on the private network behind the proxy.
+
+1. Generate 32 cryptographically random bytes, for example with `openssl rand -hex 32`. Store the resulting 64-character string in the MCP client's secret store. Configure the client to send it as `Authorization: Bearer <token>` to `/mcp`.
+2. Set `OPENSEO_MCP_TOKEN_SHA256` in the deployment environment to the SHA-256 digest of that exact string, without a trailing newline. The standard Compose file passes this verifier to OpenSEO.
+3. Set `OPENSEO_MCP_PROJECT_ID` to the UUID of a project in the Torch workspace that already has a Search Console property connected. Redeploy and confirm an unauthenticated request returns `401`. With the credential, check the listed project and request a small Search Console performance result.
+
+The connection can list the configured project, read search performance, and inspect URL indexing. To revoke it, remove the digest and redeploy. To rotate it, save a fresh token client-side and deploy its new digest. The route returns `404` if either setting is missing or malformed.
+
 ## Telemetry
 
 OpenSEO collects anonymized telemetry for core usage events: heartbeats with aggregate counts (installs, users, projects, feature usage) tied to a random install ID, sent every 5 minutes during the first two hours after install, then at most once daily. Telemetry also includes failed setup check names and statuses, never values or error messages. No URLs, keywords, prompts, emails, or IP-derived location are collected, and idle installs send nothing.

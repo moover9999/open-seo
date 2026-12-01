@@ -138,3 +138,46 @@ describe("published MCP output schemas", () => {
     ).toEqual(["tool.properties.rows.items[0].anyOf[0].additionalProperties"]);
   });
 });
+
+describe("Torch Search Console tool scope", () => {
+  it("only exposes discovery and Search Console reads and refuses another project", async () => {
+    const server = createOpenSeoMcpServer(
+      createWorkersOAuthMcpProps({
+        userId: "gsc-service",
+        userEmail: "gsc@localhost",
+        organizationId: "torch-workspace",
+        baseUrl: "https://open-seo.test",
+        role: "member",
+        gscProjectId: "a4c8159c-4db3-4b38-9aef-10d6527e090a",
+      }),
+      true,
+    );
+    const client = new Client({ name: "restricted-mcp-test", version: "1" });
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    try {
+      await server.connect(serverTransport);
+      await client.connect(clientTransport);
+      const { tools } = await client.listTools();
+      expect(new Set(tools.map((tool) => tool.name))).toEqual(
+        new Set([
+          "get_search_console_performance",
+          "inspect_urls",
+          "list_projects",
+          "whoami",
+        ]),
+      );
+      const result = await client.callTool({
+        name: "get_search_console_performance",
+        arguments: { projectId: "11541c2b-c7e0-4ea9-9c59-84217ea30170" },
+      });
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.content)).toMatch(
+        /forbidden|access denied/i,
+      );
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+});

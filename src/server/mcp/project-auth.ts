@@ -11,6 +11,9 @@ async function requireProjectAccess(
   projectId: string,
 ) {
   const { baseUrl, ...auth } = toolContext.auth;
+  if (auth.gscProjectId && auth.gscProjectId !== projectId) {
+    throw new AppError("FORBIDDEN");
+  }
 
   // Authorize the caller-supplied projectId against the credential's bound
   // organization. Assert on the result instead of relying on the lookup

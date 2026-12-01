@@ -57,6 +57,8 @@ declare namespace Cloudflare {
     // AUTH_MODE=torch_portal: the Torch Labs HR portal's API address. Defaults
     // to https://hr.trytorchlabs.com; the token issuer must match it exactly.
     TORCH_API_URL?: string;
+    OPENSEO_MCP_TOKEN_SHA256?: string;
+    OPENSEO_MCP_PROJECT_ID?: string;
     POLICY_AUD?: string;
     // Flagship app holding our feature flags (src/server/lib/featureFlags.ts).
     // Bound only on hosted production; everywhere else every flag reads off.

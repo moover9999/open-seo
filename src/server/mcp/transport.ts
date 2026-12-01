@@ -1,3 +1,6 @@
+import { Buffer } from "node:buffer";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
 import { createMcpHandler } from "agents/mcp/server";
 import {
   hostHeaderValidationResponse,
@@ -10,7 +13,10 @@ import {
 import { getHostedBaseUrl } from "@/lib/auth";
 import { MCP_SCOPE } from "@/lib/oauth-resource";
 import { resolveCloudflareAccessContext } from "@/middleware/ensure-user/cloudflareAccess";
-import { resolveLocalNoAuthContext } from "@/middleware/ensure-user/delegated";
+import {
+  ensureLocalWorkspaceOrganization,
+  resolveLocalNoAuthContext,
+} from "@/middleware/ensure-user/delegated";
 import {
   createWorkersOAuthMcpProps,
   hostedWorkersOAuthMcpPropsSchema,
@@ -285,4 +291,50 @@ export async function handleSelfHostedOpenSeoMcpRequest(
     env,
     ctx,
   );
+}
+
+const machineCredential = /^[a-f0-9]{64}$/;
+const projectIdSchema = z.uuid();
+
+export async function handleTorchSearchConsoleMcpRequest(
+  request: Request,
+  env: Pick<Env, "OPENSEO_MCP_TOKEN_SHA256" | "OPENSEO_MCP_PROJECT_ID">,
+  ctx: ExecutionContext,
+): Promise<Response> {
+  const hash = env.OPENSEO_MCP_TOKEN_SHA256;
+  const project = projectIdSchema.safeParse(env.OPENSEO_MCP_PROJECT_ID);
+  if (!hash || !machineCredential.test(hash) || !project.success) {
+    return new Response("Not found", { status: 404 });
+  }
+
+  const authorization = request.headers.get("authorization") ?? "";
+  const token = /^Bearer ([a-f0-9]{64})$/.exec(authorization)?.[1];
+  if (
+    !token ||
+    !timingSafeEqual(
+      createHash("sha256").update(token).digest(),
+      Buffer.from(hash, "hex"),
+    )
+  ) {
+    return new Response("MCP bearer credential required", {
+      status: 401,
+      headers: {
+        "WWW-Authenticate": 'Bearer realm="OpenSEO"',
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  const props = createWorkersOAuthMcpProps({
+    userId: "service:search-console",
+    userEmail: "search-console@localhost",
+    organizationId: await ensureLocalWorkspaceOrganization(),
+    role: "member",
+    gscProjectId: project.data,
+    baseUrl: getPublicOrigin(request),
+  });
+  const response = await createRequestHandler(props, false)(request, env, ctx);
+  const headers = new Headers(response.headers);
+  headers.set("Cache-Control", "no-store");
+  return new Response(response.body, { status: response.status, headers });
 }

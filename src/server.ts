@@ -230,15 +230,17 @@ async function handleAppRequest(
     }
   }
 
-  // AUTH_MODE=torch_portal: sign-in endpoints, /api/me, and no MCP endpoint
-  // (it has no accounts to issue its own tokens to).
+  // The Torch portal handles people’s sign-in. The optional MCP route
+  // authenticates a machine credential scoped to one Search Console project.
   if (authMode === "torch_portal") {
     const handled = await handleTorchPortalRequest(publicRequest, {
       apiUrl: getTorchApiUrl(env.TORCH_API_URL),
     });
     if (handled) return handled;
     if (pathname === MCP_ROUTE) {
-      return new Response("Not found", { status: 404 });
+      const { handleTorchSearchConsoleMcpRequest } =
+        await import("@/server/mcp/transport");
+      return handleTorchSearchConsoleMcpRequest(publicRequest, env, ctx);
     }
   }
 

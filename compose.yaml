@@ -24,6 +24,8 @@ services:
       # sign-in (operator role). Unset keeps the old no-login behaviour.
       - AUTH_MODE=${AUTH_MODE:-local_noauth}
       - TORCH_API_URL=${TORCH_API_URL:-}
+      - OPENSEO_MCP_TOKEN_SHA256=${OPENSEO_MCP_TOKEN_SHA256:-}
+      - OPENSEO_MCP_PROJECT_ID=${OPENSEO_MCP_PROJECT_ID:-}
       - OPENSEO_TELEMETRY_DISABLED=${OPENSEO_TELEMETRY_DISABLED:-}
       - DO_NOT_TRACK=${DO_NOT_TRACK:-}
       - DATAFORSEO_API_KEY=${DATAFORSEO_API_KEY}
