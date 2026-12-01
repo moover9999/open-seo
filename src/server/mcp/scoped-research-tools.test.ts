@@ -74,7 +74,7 @@ describe("scoped Search Console connection", () => {
     expect(new Set(names)).toEqual(new Set(
       [
         "whoami", "list_projects", "get_search_console_performance", "inspect_urls",
-        "research_keywords", "get_suggested_keywords", "get_serp_results",
+        "research_keywords", "get_keyword_metrics", "get_suggested_keywords", "get_serp_results",
         "get_domain_overview", "get_domain_keyword_suggestions", "get_backlinks_overview",
       ]),
     );

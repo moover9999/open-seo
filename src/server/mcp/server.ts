@@ -406,6 +406,7 @@ export function createOpenSeoMcpServer(
     // saves, schedules or creates anything.
     const dailyLimit = scopedResearchDailyLimit();
     register(withScopedResearchBudget(researchKeywordsTool, dailyLimit));
+    register(withScopedResearchBudget(getKeywordMetricsTool, dailyLimit));
     register(withScopedResearchBudget(getSuggestedKeywordsTool, dailyLimit));
     register(withScopedResearchBudget(getSerpResultsTool, dailyLimit));
     register(withScopedResearchBudget(getDomainOverviewTool, dailyLimit));

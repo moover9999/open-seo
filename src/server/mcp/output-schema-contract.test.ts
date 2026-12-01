@@ -168,6 +168,7 @@ describe("Torch Search Console tool scope", () => {
           // Read-only research for the bound project, under a daily call budget
           // (see scoped-research-tools.test.ts). Nothing here writes or schedules.
           "research_keywords",
+          "get_keyword_metrics",
           "get_suggested_keywords",
           "get_serp_results",
           "get_domain_overview",
