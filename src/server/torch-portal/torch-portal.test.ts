@@ -130,7 +130,8 @@ describe("portal routes", () => {
     expect(response?.headers.get("set-cookie")).toMatch(
       /^torch_session=.+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=600; Secure$/,
     );
-    expect(JSON.parse(String(portal.mock.calls[0]?.[1]?.body))).toEqual({
+    const sent = portal.mock.calls[0]?.[1]?.body;
+    expect(JSON.parse(typeof sent === "string" ? sent : "")).toEqual({
       clientId: "open_seo",
       code: "tlc_1",
       codeVerifier: "v".repeat(43),
@@ -160,9 +161,7 @@ describe("portal routes", () => {
     const cookie = response?.headers.get("set-cookie") ?? "";
     expect(cookie).toMatch(/^torch_session=.+Max-Age=600/);
     expect(cookie).not.toContain(encodeURIComponent(old));
-    expect(String(portal.mock.calls[0]?.[0])).toBe(
-      `${API}/v1/apps/session/refresh`,
-    );
+    expect(portal.mock.calls[0]?.[0]).toBe(`${API}/v1/apps/session/refresh`);
     expect(
       new Headers(portal.mock.calls[0]?.[1]?.headers).get("authorization"),
     ).toBe(`Bearer ${old}`);

@@ -11,9 +11,11 @@ import {
   getLastProjectId,
   setLastProjectId,
 } from "@/client/lib/active-project";
-import { AuthErrorCard } from "@/client/components/AuthErrorCard";
+import {
+  AuthErrorCard,
+  isTorchPortalAuthError,
+} from "@/client/components/AuthErrorCard";
 import { getErrorCode } from "@/client/lib/error-messages";
-import { getClientAuthMode } from "@/lib/auth-mode";
 import {
   getCurrentAuthRedirectFromHref,
   getSignInSearch,
@@ -33,16 +35,6 @@ export const Route = createFileRoute("/_app/p/$projectId")({
 // browser only switches organization or gets bounced if it lands on a project
 // outside the active one (stale last-project id, foreign URL). Real authorization is enforced on every data
 // call; nothing sensitive renders from this check.
-// AUTH_MODE=torch_portal has no /sign-in page: a signed-out visitor, or one
-// without the operator role, gets the portal sign-in card instead of a redirect.
-function isTorchPortalAuthError(error: unknown) {
-  const code = getErrorCode(error);
-  return (
-    getClientAuthMode() === "torch_portal" &&
-    (code === "UNAUTHENTICATED" || code === "FORBIDDEN")
-  );
-}
-
 function useProjectAccessRedirect(projectId: string) {
   const navigate = useNavigate();
   const access = useQuery({

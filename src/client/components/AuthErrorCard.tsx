@@ -25,6 +25,16 @@ type CardProps = {
   onRetry: () => void;
 };
 
+// AUTH_MODE=torch_portal has no /sign-in page: a signed-out visitor, or one
+// without the operator role, gets the portal sign-in card instead.
+export function isTorchPortalAuthError(error: unknown) {
+  const code = getErrorCode(error);
+  return (
+    getClientAuthMode() === "torch_portal" &&
+    (code === "UNAUTHENTICATED" || code === "FORBIDDEN")
+  );
+}
+
 /**
  * The card for an auth failure, else `fallback`. The route error boundary and
  * the landing redirect both render errors through this, so each auth error
@@ -40,10 +50,7 @@ export function AuthErrorCard({
   fallback: ReactNode;
 }) {
   const errorCode = getErrorCode(error);
-  if (
-    getClientAuthMode() === "torch_portal" &&
-    (errorCode === "UNAUTHENTICATED" || errorCode === "FORBIDDEN")
-  ) {
+  if (isTorchPortalAuthError(error)) {
     return (
       <div className="flex h-full min-w-0 flex-1 items-center justify-center p-4">
         <TorchPortalCard

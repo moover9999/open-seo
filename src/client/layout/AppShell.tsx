@@ -9,6 +9,7 @@ import {
 } from "@/client/layout/AppShellParts";
 import { GscReEngagementModal } from "@/client/features/gsc/GscReEngagementModal";
 import { Sidebar } from "@/client/components/Sidebar";
+import { isTorchPortalAuthError } from "@/client/components/AuthErrorCard";
 import { BILLING_ROUTE } from "@/shared/billing";
 import { getSeoApiKeyStatus } from "@/serverFunctions/config";
 import { getLastProjectId } from "@/client/lib/active-project";
@@ -76,8 +77,12 @@ export function AuthenticatedAppLayout({
   const isSeoApiKeyConfigured = shouldCheckSeoApiKeyStatus
     ? (seoApiKeyStatusQuery.data?.configured ?? null)
     : null;
+  // Refused for want of a portal sign-in or the operator role (the sign-in card
+  // says so): not a problem with the DataForSEO setup.
   const seoApiKeyStatusError =
-    shouldCheckSeoApiKeyStatus && seoApiKeyStatusQuery.isError;
+    shouldCheckSeoApiKeyStatus &&
+    seoApiKeyStatusQuery.isError &&
+    !isTorchPortalAuthError(seoApiKeyStatusQuery.error);
 
   React.useEffect(() => {
     if (!shouldCheckSeoApiKeyStatus) {
