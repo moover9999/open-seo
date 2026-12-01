@@ -140,7 +140,7 @@ describe("published MCP output schemas", () => {
 });
 
 describe("Torch Search Console tool scope", () => {
-  it("only exposes discovery and Search Console reads and refuses another project", async () => {
+  it("only exposes discovery, Search Console reads and read-only research, and refuses another project", async () => {
     const server = createOpenSeoMcpServer(
       createWorkersOAuthMcpProps({
         userId: "gsc-service",
@@ -165,16 +165,34 @@ describe("Torch Search Console tool scope", () => {
           "inspect_urls",
           "list_projects",
           "whoami",
+          // Read-only research for the bound project, under a daily call budget
+          // (see scoped-research-tools.test.ts). Nothing here writes or schedules.
+          "research_keywords",
+          "get_suggested_keywords",
+          "get_serp_results",
+          "get_domain_overview",
+          "get_domain_keyword_suggestions",
+          "get_backlinks_overview",
         ]),
       );
-      const result = await client.callTool({
-        name: "get_search_console_performance",
-        arguments: { projectId: "11541c2b-c7e0-4ea9-9c59-84217ea30170" },
-      });
-      expect(result.isError).toBe(true);
-      expect(JSON.stringify(result.content)).toMatch(
-        /forbidden|access denied/i,
-      );
+      for (const name of [
+        "get_search_console_performance",
+        "get_serp_results",
+        "research_keywords",
+      ]) {
+        const result = await client.callTool({
+          name,
+          arguments: {
+            projectId: "11541c2b-c7e0-4ea9-9c59-84217ea30170",
+            ...(name === "get_serp_results" ? { queries: [{ keyword: "asn" }] } : {}),
+            ...(name === "research_keywords" ? { seeds: [{ seed: "asn" }] } : {}),
+          },
+        });
+        expect(result.isError).toBe(true);
+        expect(JSON.stringify(result.content)).toMatch(
+          /forbidden|access denied/i,
+        );
+      }
     } finally {
       await client.close();
       await server.close();

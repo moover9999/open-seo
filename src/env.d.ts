@@ -59,6 +59,9 @@ declare namespace Cloudflare {
     TORCH_API_URL?: string;
     OPENSEO_MCP_TOKEN_SHA256?: string;
     OPENSEO_MCP_PROJECT_ID?: string;
+    // Daily call budget for the research tools on the Torch Search Console MCP connection.
+    // Defaults to 100; a bulk call counts once.
+    OPENSEO_MCP_DAILY_RESEARCH_CALLS?: string;
     POLICY_AUD?: string;
     // Flagship app holding our feature flags (src/server/lib/featureFlags.ts).
     // Bound only on hosted production; everywhere else every flag reads off.

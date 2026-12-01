@@ -125,6 +125,10 @@ import {
   listSiteAuditsTool,
 } from "@/server/mcp/tools/site-audit-cleanup-tools";
 import { whoamiTool } from "@/server/mcp/tools/whoami";
+import {
+  scopedResearchDailyLimit,
+  withScopedResearchBudget,
+} from "@/server/mcp/scoped-research-budget";
 import { explorePromptTool } from "@/server/mcp/tools/explore-prompt";
 import { registerWidgetResource } from "@/server/mcp/widget-resource";
 import { rememberWidgetResult } from "@/server/mcp/widget-results";
@@ -379,7 +383,7 @@ export function createOpenSeoMcpServer(
       // instructions until a change passes, and this is the approved text.
       // Edit it only alongside a planned review.
       instructions: authProps[MCP_AUTH_CONTEXT_PROP].gscProjectId
-        ? "This connection can read Google Search Console performance and index status for one OpenSEO project. Use list_projects to find it."
+        ? "This connection can read Google Search Console performance and index status for one OpenSEO project, and run read-only keyword, SERP, domain and backlink research for that same project. Use list_projects to find it. Research calls are billed per request by the data provider, so keep them focused; the connection has a daily call limit."
         : "OpenSEO research tools use credits. Proceed with normal focused research, but ask the user for confirmation before planned batches over 2,000 credits. OpenSEO cannot purchase credits or charge cards. Explain unsupported purchase requests without promoting subscriptions, upgrades or credit purchases, or directing users to checkout." +
           (authProps[MCP_AUTH_CONTEXT_PROP].guestClaimToken
             ? " This connection uses a guest OpenSEO account: the user connected without signing up. It has the same free credits as a new account. Adding credits, connecting Google Search Console or Google Analytics, and using the OpenSEO web app need a full account; whoami gives the link that creates one; signing up in the browser that connected OpenSEO keeps the user's projects and this connection."
@@ -396,6 +400,17 @@ export function createOpenSeoMcpServer(
     register(listProjectsTool);
     register(getSearchConsolePerformanceTool);
     register(inspectUrlsTool);
+    // Read-only research for the same single project. Every one of these goes through
+    // withMcpProjectAuth, so a scoped connection cannot name another project, and each call
+    // spends from a daily budget because DataForSEO bills per request. Nothing here writes,
+    // saves, schedules or creates anything.
+    const dailyLimit = scopedResearchDailyLimit();
+    register(withScopedResearchBudget(researchKeywordsTool, dailyLimit));
+    register(withScopedResearchBudget(getSuggestedKeywordsTool, dailyLimit));
+    register(withScopedResearchBudget(getSerpResultsTool, dailyLimit));
+    register(withScopedResearchBudget(getDomainOverviewTool, dailyLimit));
+    register(withScopedResearchBudget(getDomainKeywordSuggestionsTool, dailyLimit));
+    register(withScopedResearchBudget(getBacklinksOverviewTool, dailyLimit));
     return server;
   }
 
