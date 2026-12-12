@@ -14,6 +14,11 @@ RUN pnpm install --frozen-lockfile
 
 COPY . .
 
+# Torch Labs SDK gate: fails the build only when the vendored SDK (.torch/) is
+# behind on a security fix (exit 3). An ordinary release (0) or an unreachable
+# portal (1) never blocks a deploy. Fix a failure with `torch-app update`.
+RUN node .torch/bin/torch-app.js update --check --security-only; code=$?; [ "$code" -ne 3 ] || exit 1
+
 EXPOSE 3001
 
 # The app's boot-time build reads this to show the notice pointing to the

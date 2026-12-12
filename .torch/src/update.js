@@ -130,8 +130,9 @@ export async function applyUpdate({ dir, portal = DEFAULT_PORTAL, api = DEFAULT_
     files.push('.torch/ (the SDK, the CLI and the mock portal)');
     let manifest = {};
     try { manifest = JSON.parse(fs.readFileSync(path.join(dir, 'torch.app.json'), 'utf8')); } catch { manifest = {}; }
-    fresh.writeAgentFiles(dir, fresh.agentVars({ key: manifest.key, title: manifest.title, url: manifest.launchUrl, clientType: manifest.clientType, portal: base, api }));
-    files.push('AGENTS.md, CLAUDE.md and .claude/skills/torch-app-builder (only the Torch Labs part)');
+    const written = fresh.writeAgentFiles(dir, fresh.agentVars({ key: manifest.key, title: manifest.title, url: manifest.launchUrl, clientType: manifest.clientType, portal: base, api }));
+    // The published kit carries no guides; only say they changed when they did.
+    if (!written.includes(fresh.NO_GUIDES)) files.push('AGENTS.md, CLAUDE.md and .claude/skills/torch-app-builder (only the Torch Labs part)');
     const browserFile = fs.readFileSync(path.join(kitRoot, 'src', 'browser.js'));
     for (const copy of findBrowserCopies(dir)) {
       fs.writeFileSync(copy, browserFile);

@@ -11,6 +11,8 @@
 //   torch-app ship [torch.app.json]        the app is deployed: send final details, run the portal's checks, wait, report
 //   torch-app register [torch.app.json]    register by hand instead of pairing (needs TORCH_EMAIL and TORCH_TOKEN)
 //   torch-app update [--check [--security-only]] [--own-copy] [--dir .]   bring this project's copy of the SDK up to the newest version (--check only says whether it is behind: exit 3 when it is, or with --security-only only when the update has security fixes, for a build gate), and move plain pages to the hosted SDK that updates itself (--own-copy keeps the file in the project)
+//   torch-app docs [--dir .] [--from f]    add or refresh the agent guides: a paired project fetches them, otherwise
+//                                          pass the file downloaded from the Build an app page
 //   torch-app status [torch.app.json]      where the app stands (paired projects ask the portal; others need TORCH_TOKEN)
 
 import fs from 'node:fs';
@@ -21,7 +23,7 @@ import { validateManifest } from '../src/manifest.js';
 import { startMockHrm } from '../src/mock.js';
 import { APP_SCOPES } from '../src/scopes.js';
 import { formatReport, verifyApp } from '../src/verify.js';
-import { DEFAULT_API, DEFAULT_PORTAL, agentVars, vendorSdk, writeAgentFiles } from '../src/kit.js';
+import { DEFAULT_API, DEFAULT_PORTAL, agentVars, hasGuides, installGuides, vendorSdk, writeAgentFiles } from '../src/kit.js';
 import { applyUpdate, installedInfo, moveToHosted, planUpdate } from '../src/update.js';
 import { DEFAULT_API_URL, trimSlash } from '../src/shared.js';
 import {
@@ -135,12 +137,41 @@ async function startPairing() {
   else console.log('This app runs in the browser, so it needs no secret.');
   console.log(`Pairing details were saved to ${path.join(target, '.torch-pairing.json')} (git-ignored; they can only act on this one app).\n`);
 
-  const templateFile = path.join(here, '..', 'agent-kit', 'prompts', `paired-${kind}-app.md`);
-  if (fs.existsSync(templateFile)) {
+  // The guides come from the portal, for this paired project; the public download has none.
+  const templateName = `prompts/paired-${kind}-app.md`;
+  const templateFile = path.join(here, '..', 'agent-kit', templateName);
+  let template = fs.existsSync(templateFile) ? fs.readFileSync(templateFile, 'utf8') : null;
+  try {
+    const { files } = await pairingCall(api, '/docs', { token: result.credential });
+    const vars = agentVars({ key: draft.key, title: draft.title, url: draft.url, clientType: draft.clientType, portal, api });
+    installGuides(target, files, vars).forEach((line) => console.log(line));
+    template = files[templateName] || template;
+  } catch (error) {
+    console.log(`The agent guides could not be fetched (${error.message}). Run: node .torch/bin/torch-app.js docs --dir ${target}`);
+  }
+  if (template) {
     console.log('==================== YOUR TASK ====================');
-    console.log(fillTemplate(fs.readFileSync(templateFile, 'utf8'), taskVars({ draft, api, portal, deployNotes: peek.deployNotes })));
+    console.log(fillTemplate(template, taskVars({ draft, api, portal, deployNotes: peek.deployNotes })));
     console.log('===================================================');
   } else console.log(`Next: cd ${target} and follow AGENTS.md and .claude/skills/torch-app-builder/SKILL.md.`);
+}
+
+/** The agent guides for a project: from a downloaded file, or from the portal for a paired one. */
+async function refreshGuides(dir, from) {
+  let manifest = {};
+  try { manifest = JSON.parse(fs.readFileSync(path.join(dir, 'torch.app.json'), 'utf8')); } catch { manifest = {}; }
+  const installed = installedInfo(dir);
+  const pairing = readPairing(dir);
+  let bundle;
+  if (from) {
+    try { bundle = JSON.parse(fs.readFileSync(path.resolve(from), 'utf8')); } catch (error) { throw new Error(`Could not read ${from}: ${error.message}`); }
+  } else if (pairing) {
+    bundle = await pairingCall(pairing.api, '/docs', { token: pairing.credential });
+  } else {
+    throw new Error(`The agent guides need a sign-in. Open ${installed.portal || DEFAULT_PORTAL}/build-an-app.html, download "All the agent guides in one file", then run: node .torch/bin/torch-app.js docs --from <that file>`);
+  }
+  const vars = agentVars({ key: manifest.key, title: manifest.title, url: manifest.launchUrl, clientType: manifest.clientType, portal: installed.portal || bundle.portal, api: installed.api || bundle.api });
+  return installGuides(dir, bundle.files, vars);
 }
 
 /** `torch-app ship`: the app is deployed. Save the final details, run the portal's checks, wait for the result. */
@@ -250,6 +281,7 @@ if (command === 'validate') {
   done.unshift('vendored the SDK into .torch/');
   console.log(`Adopted ${checked.value.title} (${checked.value.key}) in ${dir}`);
   done.forEach((line) => console.log(`  ${line}`));
+  if (!hasGuides()) console.log('\nFirst: add the agent guides with node .torch/bin/torch-app.js docs (they need a sign-in, so they are not in the download).');
   console.log('\nNext: have your agent read AGENTS.md and .claude/skills/torch-app-builder/SKILL.md (Step 2: retrofit an existing app).');
 } else if (command === 'verify') {
   // The HR system runs these same checks when an app is registered, edited and every night, and
@@ -321,6 +353,11 @@ if (command === 'validate') {
     result.changes.forEach(show);
     console.log('\nFiles refreshed:');
     result.files.forEach((file) => console.log(`  ${file}`));
+    // The agent guides are not in the kit. A paired project can fetch the newest; others keep what they have.
+    if (readPairing(dir)) {
+      try { (await refreshGuides(dir)).forEach((line) => console.log(`  ${line}`)); }
+      catch (error) { console.log(`  The agent guides were left as they were (${error.message}).`); }
+    } else console.log('  The agent guides were left as they were. For the newest, see `torch-app docs` (they need a sign-in).');
     hostedReport();
     if (result.actions.length) {
       console.log('\nACTION NEEDED in your own code:');
@@ -332,6 +369,9 @@ if (command === 'validate') {
   } catch (error) {
     stop(error.message);
   }
+} else if (command === 'docs') {
+  const dir = path.resolve(flag('dir', '.'));
+  try { (await refreshGuides(dir, flag('from'))).forEach((line) => console.log(line)); } catch (error) { stop(error.message); }
 } else if (command === 'start') {
   await startPairing();
 } else if (command === 'ship') {
@@ -360,5 +400,5 @@ if (command === 'validate') {
   const app = (result.body.apps || []).find((candidate) => candidate.key === String(manifest.key).toLowerCase());
   console.log(app ? `${app.key}: ${app.status}${app.reviewNote ? ` (${app.reviewNote})` : ''}` : `${manifest.key} is not registered yet. Run: torch-app register`);
 } else {
-  console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 15).map((line) => line.replace(/^\/\/ ?/, '')).join('\n'));
+  console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 17).map((line) => line.replace(/^\/\/ ?/, '')).join('\n'));
 }

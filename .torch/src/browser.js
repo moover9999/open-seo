@@ -15,7 +15,7 @@
 //                         session in an HttpOnly cookie. The page never holds a token.
 
 // Keep equal to src/version.js (a test checks); the file stays one piece with no imports.
-export const SDK_VERSION = '1.4.1';
+export const SDK_VERSION = '1.5.1';
 const DEFAULT_API_URL = 'https://hr.trytorchlabs.com';
 const STORE_KEY = 'torch_app_session';
 // Sign-in without a client secret (PKCE): before going to the launcher this browser makes a random
