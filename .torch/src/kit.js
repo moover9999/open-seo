@@ -3,6 +3,7 @@
 // and the builder skill.
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SDK_VERSION } from './version.js';
@@ -59,21 +60,55 @@ export function mergeMarked(existing, section) {
 }
 
 /**
+ * The published kit holds code only: the guides need a sign-in, so a copy of the SDK may have none. A project then
+ * gets them with `torch-app docs`.
+ */
+export function hasGuides(kitRoot = KIT_ROOT) {
+  return fs.existsSync(path.join(kitRoot, 'AGENTS.md'));
+}
+
+export const NO_GUIDES = 'left the agent guides as they were (they are not in the public kit; `torch-app docs` adds or refreshes them)';
+
+/**
+ * Write AGENTS.md, CLAUDE.md and the builder skill from guides fetched from the portal: { path: text }, as the
+ * API and the "All the agent guides" download give them.
+ */
+export function installGuides(target, files, vars) {
+  const safe = (name) => name.split('/').every((part) => /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(part));
+  const entries = Object.entries(files || {});
+  if (!entries.some(([name]) => name === 'AGENTS.md') || !entries.every(([name, text]) => safe(name) && typeof text === 'string')) {
+    throw new Error('Those are not the agent guides. Download them again from the Build an app page.');
+  }
+  const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'torch-guides-'));
+  try {
+    for (const [name, text] of entries) {
+      fs.mkdirSync(path.dirname(path.join(stage, name)), { recursive: true });
+      fs.writeFileSync(path.join(stage, name), text);
+    }
+    return writeAgentFiles(target, vars, { kitRoot: stage });
+  } finally {
+    fs.rmSync(stage, { recursive: true, force: true });
+  }
+}
+
+/**
  * Write AGENTS.md, CLAUDE.md and the builder skill. Existing AGENTS.md / CLAUDE.md keep their own
  * content: only our marked block is added or refreshed. Returns what was done, for the caller to print.
  */
-export function writeAgentFiles(target, vars) {
+export function writeAgentFiles(target, vars, { kitRoot = KIT_ROOT } = {}) {
+  // Nothing to write from: what the project already has stays (never delete its skill for an empty one).
+  if (!hasGuides(kitRoot)) return [NO_GUIDES];
   const done = [];
   for (const name of ['AGENTS.md', 'CLAUDE.md']) {
     const file = path.join(target, name);
     const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
-    const section = fill(fs.readFileSync(path.join(KIT_ROOT, name), 'utf8'), vars).trim() + '\n';
+    const section = fill(fs.readFileSync(path.join(kitRoot, name), 'utf8'), vars).trim() + '\n';
     const after = mergeMarked(before, section);
     if (after !== before) { fs.writeFileSync(file, after); done.push(`${before === null ? 'created' : 'updated'} ${name}`); }
   }
   const skillTarget = path.join(target, '.claude', 'skills', 'torch-app-builder');
   fs.rmSync(skillTarget, { recursive: true, force: true });
-  copyDir(path.join(KIT_ROOT, 'skill', 'torch-app-builder'), skillTarget);
+  copyDir(path.join(kitRoot, 'skill', 'torch-app-builder'), skillTarget);
   done.push('installed .claude/skills/torch-app-builder');
   return done;
 }

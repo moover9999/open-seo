@@ -15,7 +15,7 @@ import (
 // Version is the version of this package. It is the same number as the rest of the SDK (sdk/src/version.js; a
 // test keeps them equal) and is sent to the HR system when someone signs in, so the Developer console can say
 // when an app is behind the newest SDK. `torch-app update` replaces this package with the newest one.
-const Version = "1.4.1"
+const Version = "1.5.1"
 
 // Config says which app this is and where the HR system lives.
 type Config struct {

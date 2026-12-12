@@ -342,46 +342,122 @@ export async function guardedRequest(rawUrl, options = {}) {
 const SDK_REFERENCE = /(^|[\/"'\s(])torch(\.min)?\.js(\?[^"'\s)]*)?(["'\s)]|$)|\/sdk\/torch\.js|@torchlabs\/app-sdk|createTorchApp|TorchClient|Torch\.init\s*\(/;
 const LAUNCH_CODE = /torch_code/;
 
+// Everything below reads text the app's developer controls, inside the one API process. Every pass must
+// stay linear in the length of that text: no pattern may be able to rescan the rest of the page from each
+// of many starting points, and what is kept from a page is capped.
+const MAX_RESOURCES_PER_KIND = 1000;
+const MAX_IMPORTS = 1000;
+const MAX_URL_LENGTH = 4096;
+
 function attrs(tag) {
   const out = {};
-  for (const match of tag.matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) {
+  // The lookbehind lets a match start only where a run of name characters starts; without it a long run
+  // is retried from every position inside it.
+  for (const match of tag.matchAll(/(?<![-a-zA-Z0-9_:.])[-0-9.]*([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) {
     out[match[1].toLowerCase()] = match[3] ?? match[4] ?? match[5] ?? '';
   }
   return out;
 }
 
-/** What the launch page contains, found with plain patterns (no HTML parser needed). */
-export function readPage(html, baseUrl) {
-  const resources = [];
-  const inline = [];
-  const add = (kind, ref) => {
-    if (!ref || /^(data:|javascript:|mailto:|tel:|#|blob:)/i.test(ref)) return;
-    try { resources.push({ kind, url: new URL(ref, baseUrl).toString() }); } catch { /* an unparseable reference is not a resource */ }
-  };
-  for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
-    const a = attrs(match[1]);
-    if (a.src) add('script', a.src);
-    else if (match[2].trim()) inline.push(match[2]);
+const PAGE_TAGS = new Set(['script', 'link', 'img', 'iframe', 'source', 'video', 'audio', 'embed', 'form', 'meta', 'title']);
+
+/** The tags readPage looks at, found in one forward pass over the page. */
+function* pageTags(html) {
+  // Only ASCII is folded, so a position found here is the same position in html.
+  const lower = html.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+  const tagName = /[a-z0-9]*/y;
+  const closing = new Map(); // where the next </script> or </title> is, so unclosed tags are searched for once
+  let at = lower.indexOf('<');
+  while (at !== -1) {
+    tagName.lastIndex = at + 1;
+    const tag = tagName.exec(lower)[0];
+    if (!PAGE_TAGS.has(tag) || lower[at + 1 + tag.length] === '_') { at = lower.indexOf('<', at + 1); continue; }
+    const end = lower.indexOf('>', at + 1 + tag.length);
+    if (end === -1) return;
+    let body = null; // null: not a tag with a body, or never closed
+    let next = end + 1;
+    if (tag === 'script' || tag === 'title') {
+      let close = closing.get(tag);
+      if (close === undefined || (close !== -1 && close <= end)) {
+        close = lower.indexOf(`</${tag}>`, end + 1);
+        closing.set(tag, close);
+      }
+      if (close !== -1) { body = html.slice(end + 1, close); next = close + tag.length + 3; }
+    }
+    yield { tag, head: html.slice(at + 1 + tag.length, end), body };
+    at = lower.indexOf('<', next);
   }
-  for (const match of html.matchAll(/<link\b([^>]*)>/gi)) {
-    const a = attrs(match[1]);
-    if (/stylesheet|modulepreload|preload|icon/i.test(a.rel || '')) add('link', a.href);
-  }
-  for (const match of html.matchAll(/<(img|iframe|source|video|audio|embed)\b([^>]*)>/gi)) add(match[1].toLowerCase(), attrs(match[2]).src);
-  for (const match of html.matchAll(/<form\b([^>]*)>/gi)) add('form', attrs(match[1]).action);
-  const viewport = /<meta\b[^>]*name\s*=\s*["']viewport["'][^>]*>/i.test(html);
-  const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1];
-  return { resources, inline, viewport, title: title ? title.trim() : '' };
 }
 
-function moduleImports(source, fromUrl) {
-  const found = [];
-  for (const match of source.matchAll(/(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]\s*\)|import\s*['"]([^'"]+)['"]/g)) {
-    const ref = match[1] || match[2] || match[3];
-    if (!ref || !/^(\.|\/)/.test(ref)) continue;
-    try { found.push(new URL(ref, fromUrl).toString()); } catch { /* skip */ }
+function resolveRef(ref, base) {
+  try {
+    const url = new URL(ref, base).toString();
+    return url.length > MAX_URL_LENGTH ? null : url;
+  } catch { return null; } // an unparseable reference is not a resource
+}
+
+/** What the launch page contains, found with one pass over its tags (no HTML parser needed). */
+export function readPage(html, baseUrl) {
+  const found = { script: [], link: [], media: [], form: [] };
+  const inline = [];
+  let viewport = false;
+  let title;
+  const add = (group, kind, ref) => {
+    if (!ref || found[group].length >= MAX_RESOURCES_PER_KIND || /^(data:|javascript:|mailto:|tel:|#|blob:)/i.test(ref)) return;
+    const url = resolveRef(ref, baseUrl);
+    if (url) found[group].push({ kind, url });
+  };
+  for (const { tag, head, body } of pageTags(html)) {
+    if (tag === 'script') {
+      if (body === null) continue;
+      const a = attrs(head);
+      if (a.src) add('script', 'script', a.src);
+      else if (body.trim()) inline.push(body);
+    } else if (tag === 'title') {
+      if (title === undefined && body !== null) title = body;
+    } else if (tag === 'meta') {
+      viewport = viewport || /name\s*=\s*["']viewport["']/i.test(head);
+    } else if (tag === 'link') {
+      const a = attrs(head);
+      if (/stylesheet|modulepreload|preload|icon/i.test(a.rel || '')) add('link', 'link', a.href);
+    } else if (tag === 'form') {
+      add('form', 'form', attrs(head).action);
+    } else {
+      add('media', tag, attrs(head).src);
+    }
   }
-  return found;
+  return { resources: [...found.script, ...found.link, ...found.media, ...found.form], inline, viewport, title: title ? title.trim() : '' };
+}
+
+/** The relative or root-relative modules a script imports, in the order they appear. */
+export function moduleImports(source, fromUrl) {
+  const refs = [];
+  // import('x') and import 'x'
+  for (const match of source.matchAll(/import\s{0,64}\(\s{0,64}['"]([^'"]{1,2048})['"]\s{0,64}\)|import\s{0,64}['"]([^'"]{1,2048})['"]/g)) {
+    refs.push([match.index, match[1] || match[2]]);
+  }
+  // import … from 'x' and export … from 'x': walked once, token by token. The names between the keyword
+  // and "from" hold no quote, so any quote ends the statement that was open.
+  const specifier = /['"]([^'"]{1,2048})['"]/y;
+  let open = false;
+  for (const match of source.matchAll(/(?:import|export)(?=\s)|from\s{0,64}(?=['"])|['"]/g)) {
+    const token = match[0];
+    if (token === '"' || token === "'") open = false;
+    else if (token[0] !== 'f') open = true;
+    else if (open) {
+      specifier.lastIndex = match.index + token.length;
+      const spec = specifier.exec(source);
+      if (spec) refs.push([match.index, spec[1]]);
+    }
+  }
+  const found = new Set();
+  for (const [, ref] of refs.sort((a, b) => a[0] - b[0])) {
+    if (found.size >= MAX_IMPORTS) break;
+    if (!/^(\.|\/)/.test(ref)) continue;
+    const url = resolveRef(ref, fromUrl);
+    if (url) found.add(url);
+  }
+  return [...found];
 }
 
 // --- the run -------------------------------------------------------------------------------
@@ -517,8 +593,9 @@ export async function verifyApp({ manifest, mint, urlOverride, options = {} }) {
   const queue = parsed.resources.filter((resource) => resource.kind === 'script' && allowed.has(new URL(resource.url).origin)).map((resource) => resource.url);
   const seen = new Set();
   const maxScripts = options.maxScripts ?? 12;
-  while (queue.length && analysed.length < maxScripts && timeLeft() > 2000) {
-    const url = queue.shift();
+  // An index, not shift(): moving a long list down once per entry is quadratic.
+  for (let next = 0; next < queue.length && analysed.length < maxScripts && timeLeft() > 2000; next += 1) {
+    const url = queue[next];
     if (seen.has(url)) continue;
     seen.add(url);
     try {
@@ -531,7 +608,8 @@ export async function verifyApp({ manifest, mint, urlOverride, options = {} }) {
     } catch { /* an unreadable script is simply not analysed */ }
   }
   // Inline module scripts can import too.
-  for (const text of parsed.inline) for (const next of moduleImports(text, page.url)) {
+  // Read together, so the cap on imports covers the whole page and not each inline script.
+  for (const next of moduleImports(parsed.inline.join('\n;\n'), page.url)) {
     if (allowed.has(new URL(next).origin) && !seen.has(next) && analysed.length < maxScripts) {
       seen.add(next);
       try {
