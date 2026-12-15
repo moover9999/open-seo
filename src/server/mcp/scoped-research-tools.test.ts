@@ -76,9 +76,11 @@ describe("scoped Search Console connection", () => {
         "whoami", "list_projects", "get_search_console_performance", "inspect_urls",
         "research_keywords", "get_keyword_metrics", "get_suggested_keywords", "get_serp_results",
         "get_domain_overview", "get_domain_keyword_suggestions", "get_backlinks_overview",
+        "get_ai_visibility_tracker", "get_ai_visibility_run", "get_ai_visibility_results",
+        "get_ai_visibility_sources", "get_ai_visibility_answer", "get_ai_visibility_trend",
       ]),
     );
-    for (const forbidden of ["create_project", "save_keywords", "remove_saved_keywords", "create_rank_tracker", "run_ai_visibility_check", "update_project_context", "delete_report"]) {
+    for (const forbidden of ["create_project", "save_keywords", "remove_saved_keywords", "create_rank_tracker", "run_ai_visibility_check", "save_ai_visibility_tracker", "set_ai_visibility_schedule", "export_ai_visibility_data", "update_project_context", "delete_report"]) {
       expect(names).not.toContain(forbidden);
     }
   });
@@ -88,6 +90,12 @@ describe("scoped Search Console connection", () => {
     expect(names).toContain("create_project");
     expect(names).toContain("save_keywords");
     expect(names.length).toBeGreaterThan(30);
+  });
+
+  it("refuses AI visibility reads on any project other than the bound one", async () => {
+    const result = await (await connect(true)).callTool({ name: "get_ai_visibility_sources", arguments: { projectId: OTHER_PROJECT } });
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toMatch(/FORBIDDEN|forbidden|not allowed|access/i);
   });
 
   it("refuses research on any project other than the bound one", async () => {
