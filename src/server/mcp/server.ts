@@ -410,7 +410,9 @@ export function createOpenSeoMcpServer(
     register(withScopedResearchBudget(getSuggestedKeywordsTool, dailyLimit));
     register(withScopedResearchBudget(getSerpResultsTool, dailyLimit));
     register(withScopedResearchBudget(getDomainOverviewTool, dailyLimit));
-    register(withScopedResearchBudget(getDomainKeywordSuggestionsTool, dailyLimit));
+    register(
+      withScopedResearchBudget(getDomainKeywordSuggestionsTool, dailyLimit),
+    );
     register(withScopedResearchBudget(getBacklinksOverviewTool, dailyLimit));
     // Stored AI visibility answers and the pages they cite, for the same project. These only read
     // what the owner's tracker already collected: no credits, no collection, no schedule changes.

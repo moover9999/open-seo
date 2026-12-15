@@ -147,10 +147,14 @@ describe("Torch Search Console MCP transport", () => {
       ctx,
     );
     expect(mocks.createOpenSeoMcpServer).toHaveBeenCalledWith({
-      [MCP_AUTH_CONTEXT_PROP]: expect.objectContaining({
+      [MCP_AUTH_CONTEXT_PROP]: {
+        organizationId: "torch-workspace",
         gscProjectId: projectId,
         role: "member",
-      }),
+        baseUrl: "https://open-seo.test",
+        userId: "service:search-console",
+        userEmail: "search-console@localhost",
+      },
     });
     expect(mocks.ensureUserRecord).not.toHaveBeenCalled();
   });

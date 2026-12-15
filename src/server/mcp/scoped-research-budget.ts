@@ -13,14 +13,20 @@ const MAX_DAILY_RESEARCH_CALLS = 10_000;
 const usage = new Map<string, number>();
 
 export function parseDailyResearchLimit(raw: string | undefined): number {
-  if (raw === undefined || raw.trim() === "") return DEFAULT_DAILY_RESEARCH_CALLS;
+  if (raw === undefined || raw.trim() === "")
+    return DEFAULT_DAILY_RESEARCH_CALLS;
   const parsed = Number(raw);
-  return Number.isInteger(parsed) && parsed >= 0 && parsed <= MAX_DAILY_RESEARCH_CALLS
+  return Number.isInteger(parsed) &&
+    parsed >= 0 &&
+    parsed <= MAX_DAILY_RESEARCH_CALLS
     ? parsed
     : DEFAULT_DAILY_RESEARCH_CALLS;
 }
 
-export function consumeScopedResearchCall(limit: number, now = new Date()): number {
+export function consumeScopedResearchCall(
+  limit: number,
+  now = new Date(),
+): number {
   const day = now.toISOString().slice(0, 10);
   for (const key of usage.keys()) if (key !== day) usage.delete(key);
   const used = usage.get(day) ?? 0;

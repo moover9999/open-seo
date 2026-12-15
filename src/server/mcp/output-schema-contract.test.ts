@@ -192,8 +192,12 @@ describe("Torch Search Console tool scope", () => {
           name,
           arguments: {
             projectId: "11541c2b-c7e0-4ea9-9c59-84217ea30170",
-            ...(name === "get_serp_results" ? { queries: [{ keyword: "asn" }] } : {}),
-            ...(name === "research_keywords" ? { seeds: [{ seed: "asn" }] } : {}),
+            ...(name === "get_serp_results"
+              ? { queries: [{ keyword: "asn" }] }
+              : {}),
+            ...(name === "research_keywords"
+              ? { seeds: [{ seed: "asn" }] }
+              : {}),
           },
         });
         expect(result.isError).toBe(true);
