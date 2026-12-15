@@ -414,6 +414,11 @@ export function createOpenSeoMcpServer(
       withScopedResearchBudget(getDomainKeywordSuggestionsTool, dailyLimit),
     );
     register(withScopedResearchBudget(getBacklinksOverviewTool, dailyLimit));
+    // Competitor gap research for the IPCheckHQ loop: which searches and which referring domains
+    // competitors have that the site does not. Both only read DataForSEO and spend from the same
+    // daily budget; neither saves keywords, trackers or anything else.
+    register(withScopedResearchBudget(getRankedKeywordsTool, dailyLimit));
+    register(withScopedResearchBudget(getBacklinksProfileTool, dailyLimit));
     // Stored AI visibility answers and the pages they cite, for the same project. These only read
     // what the owner's tracker already collected: no credits, no collection, no schedule changes.
     // Setting prompts, engines, budgets and schedules stays with the owner in the app.
