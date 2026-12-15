@@ -5,7 +5,8 @@
 //   torch-app mock [--serve dir] [--port n] [--withhold leave:read] run a local stand-in for the HR system
 //   torch-app scopes [torch.app.json]      list the HR data your app can ask for, and what yours asks for
 //   torch-app adopt --key k --title t --url u  add the SDK, agent rules and skill to an EXISTING project
-//   torch-app verify [--url u] [--mock-api u] run the same automated checks the HR system runs
+//   torch-app verify [--serve dir] [--url u] [--mock-api u] run the same automated checks the HR system runs
+//                                         (--serve: start a stand-in portal for this run, serve dir, check it, stop)
 //   torch-app start --code tl_pair_...     connect to the portal with the one-time code from the Build an app page:
 //                                          scaffold (new) or adopt (existing), register, keep the secret in .env.local
 //   torch-app ship [torch.app.json]        the app is deployed: send final details, run the portal's checks, wait, report
@@ -23,11 +24,11 @@ import { validateManifest } from '../src/manifest.js';
 import { startMockHrm } from '../src/mock.js';
 import { APP_SCOPES } from '../src/scopes.js';
 import { formatReport, verifyApp } from '../src/verify.js';
-import { DEFAULT_API, DEFAULT_PORTAL, agentVars, hasGuides, installGuides, vendorSdk, writeAgentFiles } from '../src/kit.js';
+import { DEFAULT_API, DEFAULT_PORTAL, NO_GUIDES, agentVars, hasGuides, installGuides, vendorSdk, writeAgentFiles } from '../src/kit.js';
 import { applyUpdate, installedInfo, moveToHosted, planUpdate } from '../src/update.js';
 import { DEFAULT_API_URL, trimSlash } from '../src/shared.js';
 import {
-  ENV_FILE, describeVerification, environmentFor, ensureIgnored, fillTemplate, mergeDraftIntoManifest, nextStep, pairingCall,
+  ENV_FILE, appStateLabel, describeVerification, environmentFor, ensureIgnored, fillTemplate, mergeDraftIntoManifest, nextStep, pairingCall,
   readPairing, taskVars, upsertEnv, waitForVerification, writePairing
 } from '../src/pairing.js';
 
@@ -106,7 +107,7 @@ async function startPairing() {
   const target = kind === 'new' ? path.resolve(draft.key) : process.cwd();
 
   console.log(`Setting up "${draft.title}" (${draft.key}) as a ${kind} app in ${target}`);
-  const common = ['--key', draft.key, '--title', draft.title, '--url', draft.url, '--sign-in', draft.signIn === 'pkce' ? 'pkce' : 'secret', ...(portal ? ['--portal', portal] : []), '--api', api];
+  const common = ['--quiet', '--key', draft.key, '--title', draft.title, '--url', draft.url, '--sign-in', draft.signIn === 'pkce' ? 'pkce' : 'secret', ...(portal ? ['--portal', portal] : []), '--api', api];
   const scaffold = kind === 'new'
     ? [path.join(here, 'create-torch-app.js'), target, '--template', server ? 'express' : 'static', ...common]
     : [fileURLToPath(import.meta.url), 'adopt', '--dir', target, '--type', draft.clientType, ...common];
@@ -209,7 +210,7 @@ async function shipPairing() {
       if (error.status !== 429) console.log(`(Could not tell an admin automatically: ${error.message})`);
     }
   }
-  console.log(`\nApp status: ${state.app.status}. ${nextStep(state)}`);
+  console.log(`\n${state.app.title || state.app.key}: ${appStateLabel(state.app, state.verification)}. ${nextStep(state)}`);
   if (pairing.portal) console.log(`Follow it here: ${pairing.portal}/build-an-app.html`);
   process.exitCode = passed ? 0 : 1;
 }
@@ -250,7 +251,10 @@ if (command === 'validate') {
   const usersFile = flag('users');
   const users = usersFile ? JSON.parse(fs.readFileSync(path.resolve(usersFile), 'utf8')) : undefined;
   const withhold = String(flag('withhold', '')).split(',').map((name) => name.trim()).filter(Boolean);
-  const mock = await startMockHrm({ apps: [app], users, port, serve, withhold, log: (line) => console.log(`  ${line}`) });
+  const mock = await startMockHrm({ apps: [app], users, port, serve, withhold, log: (line) => console.log(`  ${line}`) }).catch((error) => {
+    if (error.code === 'EADDRINUSE') stop(`Port ${port} is already in use, probably by another npm run dev. Stop that one, or pass --port <another port>.`);
+    throw error;
+  });
   console.log(`Mock HR system running at ${mock.origin}`);
   console.log(`  Open ${app.title} as someone:  ${mock.origin}/mock/launch?app=${app.key}`);
   console.log(`  Point your app at it:          Torch.init({ appKey: '${app.key}', apiUrl: '${mock.origin}' })   (server: TORCH_API_URL=${mock.origin})`);
@@ -280,16 +284,33 @@ if (command === 'validate') {
   if (!existing) { fs.writeFileSync(manifestPath, JSON.stringify(checked.value, null, 2) + '\n'); done.push('created torch.app.json (fill in roles and verification)'); }
   done.unshift('vendored the SDK into .torch/');
   console.log(`Adopted ${checked.value.title} (${checked.value.key}) in ${dir}`);
-  done.forEach((line) => console.log(`  ${line}`));
-  if (!hasGuides()) console.log('\nFirst: add the agent guides with node .torch/bin/torch-app.js docs (they need a sign-in, so they are not in the download).');
+  done.filter((line) => line !== NO_GUIDES).forEach((line) => console.log(`  ${line}`));
+  if (rest.includes('--quiet')) process.exit(0);
+  if (!hasGuides()) {
+    const portal = String(flag('portal', process.env.TORCH_PORTAL_URL || DEFAULT_PORTAL)).replace(/\/+$/, '');
+    console.log('\nFirst, give your agent the guides (they need a sign-in, so they are not in the download):');
+    console.log(`  1. Open ${portal}/build-an-app.html and download "All the agent guides in one file".`);
+    console.log('  2. Run: node .torch/bin/torch-app.js docs --from <that file>');
+  }
   console.log('\nNext: have your agent read AGENTS.md and .claude/skills/torch-app-builder/SKILL.md (Step 2: retrofit an existing app).');
 } else if (command === 'verify') {
   // The HR system runs these same checks when an app is registered, edited and every night, and
   // rejects an app that fails them. Running them here first means no surprises.
   const { manifest } = readManifest(positional());
   const value = check(manifest);
-  const mockApi = flag('mock-api', process.env.TORCH_MOCK_API || '');
-  const url = flag('url');
+  // --serve <dir>: one command, no second terminal. A stand-in portal starts on a free port for this run only, serves
+  // the folder as the app, the checks run against it, and it stops again. Without it, point at a running `npm run dev`.
+  const serveDir = flag('serve');
+  let ownMock = null;
+  if (serveDir) {
+    if (!fs.existsSync(path.resolve(serveDir))) stop(`${serveDir} does not exist. Pass the folder your page is in, for example --serve public.`);
+    const app = { ...value };
+    ownMock = await startMockHrm({ apps: [app], port: 0, serve: serveDir, log: () => {} });
+    // The port is known only now: register the app again at the address it is really served from.
+    ownMock.registerApp({ ...app, launchUrl: `${ownMock.origin}/`, allowedOrigins: [...new Set([...value.allowedOrigins, ownMock.origin])] });
+  }
+  const mockApi = ownMock ? ownMock.origin : flag('mock-api', process.env.TORCH_MOCK_API || '');
+  const url = ownMock ? `${ownMock.origin}/` : flag('url');
   const mint = mockApi
     ? async (kind, { roles } = {}) => {
       const response = await fetch(`${mockApi.replace(/\/+$/, '')}/mock/mint?app=${encodeURIComponent(value.key)}&kind=${kind}&roles=${(roles || ['user']).join(',')}`);
@@ -304,6 +325,7 @@ if (command === 'validate') {
       console.log('\nThe token checks were skipped. Start `torch-mock` (or `npm run dev`) and pass --mock-api http://127.0.0.1:4010 to run them.');
     }
   }
+  if (ownMock) await ownMock.close();
   await reportLocalVerify(path.dirname(path.resolve(positional() || 'torch.app.json')), report, mockApi ? 'mock' : 'live');
   // exitCode, not exit(): a long report written to a pipe must be flushed before the process ends.
   process.exitCode = report.verdict === 'passed' ? 0 : 1;
@@ -381,7 +403,7 @@ if (command === 'validate') {
   const value = check(manifest);
   const result = await api('', { method: 'POST', body: { manifest: value } });
   if (result.status !== 201) { console.error(`Not registered (${result.status}): ${result.body.error || 'unknown error'}`); (result.body.details || []).forEach((d) => console.error(`  - ${d}`)); process.exit(1); }
-  console.log(`Registered "${result.body.app.key}". Status: ${result.body.app.status}. An admin must approve it before anyone can open it.`);
+  console.log(`Registered "${result.body.app.key}": ${appStateLabel(result.body.app)}. The portal checks it once it is online; what happens after it passes depends on your portal's approval setting (torch-app status shows it).`);
   if (result.body.clientSecret) console.log(`Client secret (shown once, keep it on your server):\n  ${result.body.clientSecret}`);
 } else if (command === 'status') {
   const { target, manifest } = readManifest(positional());
@@ -389,7 +411,7 @@ if (command === 'validate') {
   if (pairing) {
     let state;
     try { state = await pairingCall(pairing.api, '/status', { token: pairing.credential }); } catch (error) { stop(error.message); }
-    console.log(`${state.app.key}: ${state.app.status}${state.app.reviewNote ? ` (${state.app.reviewNote})` : ''}`);
+    console.log(`${state.app.key}: ${appStateLabel(state.app, state.verification)}${state.app.reviewNote ? ` (${state.app.reviewNote})` : ''}`);
     if (state.verifying) console.log('The portal is checking it now.');
     else describeVerification(state.verification).forEach((line) => console.log(line));
     console.log(nextStep(state));
@@ -398,7 +420,14 @@ if (command === 'validate') {
   const result = await api('/mine');
   if (result.status !== 200) { console.error(`Could not read your apps (${result.status}): ${result.body.error || 'unknown error'}`); process.exit(1); }
   const app = (result.body.apps || []).find((candidate) => candidate.key === String(manifest.key).toLowerCase());
-  console.log(app ? `${app.key}: ${app.status}${app.reviewNote ? ` (${app.reviewNote})` : ''}` : `${manifest.key} is not registered yet. Run: torch-app register`);
+  console.log(app ? `${app.key}: ${appStateLabel(app)}${app.reviewNote ? ` (${app.reviewNote})` : ''}` : `${manifest.key} is not registered yet. Run: torch-app register`);
 } else {
-  console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 17).map((line) => line.replace(/^\/\/ ?/, '')).join('\n'));
+  const help = fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 18).map((line) => line.replace(/^\/\/ ?/, '')).join('\n');
+  if (['help', '--help', '-h'].includes(command)) console.log(help);
+  else {
+    // A typo must not read as success to an agent: say so, show the commands, exit 2.
+    console.error(`Unknown command "${command}".\n`);
+    console.error(help);
+    process.exitCode = 2;
+  }
 }
