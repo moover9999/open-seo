@@ -16,7 +16,10 @@ vi.mock("cloudflare:workers", () => ({
     readonly ctx = null;
   },
 }));
-vi.mock("@/server/lib/posthog", () => ({ captureServerEvent: vi.fn(), captureServerError: vi.fn() }));
+vi.mock("@/server/lib/posthog", () => ({
+  captureServerEvent: vi.fn(),
+  captureServerError: vi.fn(),
+}));
 vi.mock("@/server/lib/self-host-telemetry", () => ({
   incrementSelfHostMcpToolCallCount: vi.fn(),
 }));
@@ -32,11 +35,14 @@ async function connect(scoped: boolean) {
       organizationId: "org_test",
       role: scoped ? "member" : "owner",
       baseUrl: "https://open-seo.test",
-      ...(scoped ? { gscProjectId: PROJECT } : { clientId: "client_test", scopes: ["mcp"] }),
+      ...(scoped
+        ? { gscProjectId: PROJECT }
+        : { clientId: "client_test", scopes: ["mcp"] }),
     }),
   );
   const client = new Client({ name: "scoped-research", version: "1" });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const [clientTransport, serverTransport] =
+    InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
   await client.connect(clientTransport);
   return client;
@@ -49,8 +55,12 @@ describe("daily research budget", () => {
     const day1 = new Date("2026-12-01T10:00:00Z");
     expect(consumeScopedResearchCall(2, day1)).toBe(1);
     expect(consumeScopedResearchCall(2, day1)).toBe(2);
-    expect(() => consumeScopedResearchCall(2, day1)).toThrow(/daily research limit of 2/);
-    expect(consumeScopedResearchCall(2, new Date("2026-12-02T00:00:01Z"))).toBe(1);
+    expect(() => consumeScopedResearchCall(2, day1)).toThrow(
+      /daily research limit of 2/,
+    );
+    expect(consumeScopedResearchCall(2, new Date("2026-12-02T00:00:01Z"))).toBe(
+      1,
+    );
   });
 
   it("treats a zero limit as research switched off", () => {
@@ -58,7 +68,9 @@ describe("daily research budget", () => {
   });
 
   it("falls back to the default for missing or malformed settings", () => {
-    expect(parseDailyResearchLimit(undefined)).toBe(DEFAULT_DAILY_RESEARCH_CALLS);
+    expect(parseDailyResearchLimit(undefined)).toBe(
+      DEFAULT_DAILY_RESEARCH_CALLS,
+    );
     expect(parseDailyResearchLimit("")).toBe(DEFAULT_DAILY_RESEARCH_CALLS);
     expect(parseDailyResearchLimit("lots")).toBe(DEFAULT_DAILY_RESEARCH_CALLS);
     expect(parseDailyResearchLimit("-5")).toBe(DEFAULT_DAILY_RESEARCH_CALLS);
@@ -70,32 +82,66 @@ describe("daily research budget", () => {
 
 describe("scoped Search Console connection", () => {
   it("exposes read-only research tools and no tool that writes, saves or schedules", async () => {
-    const names = (await (await connect(true)).listTools()).tools.map((t) => t.name);
-    expect(new Set(names)).toEqual(new Set(
-      [
-        "whoami", "list_projects", "get_search_console_performance", "inspect_urls",
-        "research_keywords", "get_keyword_metrics", "get_suggested_keywords", "get_serp_results",
-        "get_domain_overview", "get_domain_keyword_suggestions", "get_backlinks_overview",
-        "get_ai_visibility_tracker", "get_ai_visibility_run", "get_ai_visibility_results",
-        "get_ai_visibility_sources", "get_ai_visibility_answer", "get_ai_visibility_trend",
+    const names = (await (await connect(true)).listTools()).tools.map(
+      (t) => t.name,
+    );
+    expect(new Set(names)).toEqual(
+      new Set([
+        "whoami",
+        "list_projects",
+        "get_search_console_performance",
+        "inspect_urls",
+        "research_keywords",
+        "get_keyword_metrics",
+        "get_suggested_keywords",
+        "get_serp_results",
+        "get_domain_overview",
+        "get_domain_keyword_suggestions",
+        "get_backlinks_overview",
+        "get_ai_visibility_tracker",
+        "get_ai_visibility_run",
+        "get_ai_visibility_results",
+        "get_ai_visibility_sources",
+        "get_ai_visibility_answer",
+        "get_ai_visibility_trend",
       ]),
     );
-    for (const forbidden of ["create_project", "save_keywords", "remove_saved_keywords", "create_rank_tracker", "run_ai_visibility_check", "save_ai_visibility_tracker", "set_ai_visibility_schedule", "export_ai_visibility_data", "update_project_context", "delete_report"]) {
+    for (const forbidden of [
+      "create_project",
+      "save_keywords",
+      "remove_saved_keywords",
+      "create_rank_tracker",
+      "run_ai_visibility_check",
+      "save_ai_visibility_tracker",
+      "set_ai_visibility_schedule",
+      "export_ai_visibility_data",
+      "update_project_context",
+      "delete_report",
+    ]) {
       expect(names).not.toContain(forbidden);
     }
   });
 
   it("leaves the full tool list untouched for ordinary connections", async () => {
-    const names = (await (await connect(false)).listTools()).tools.map((t) => t.name);
+    const names = (await (await connect(false)).listTools()).tools.map(
+      (t) => t.name,
+    );
     expect(names).toContain("create_project");
     expect(names).toContain("save_keywords");
     expect(names.length).toBeGreaterThan(30);
   });
 
   it("refuses AI visibility reads on any project other than the bound one", async () => {
-    const result = await (await connect(true)).callTool({ name: "get_ai_visibility_sources", arguments: { projectId: OTHER_PROJECT } });
+    const result = await (
+      await connect(true)
+    ).callTool({
+      name: "get_ai_visibility_sources",
+      arguments: { projectId: OTHER_PROJECT },
+    });
     expect(result.isError).toBe(true);
-    expect(JSON.stringify(result.content)).toMatch(/FORBIDDEN|forbidden|not allowed|access/i);
+    expect(JSON.stringify(result.content)).toMatch(
+      /FORBIDDEN|forbidden|not allowed|access/i,
+    );
   });
 
   it("refuses research on any project other than the bound one", async () => {
@@ -103,9 +149,14 @@ describe("scoped Search Console connection", () => {
     const client = await connect(true);
     const result = await client.callTool({
       name: "get_serp_results",
-      arguments: { projectId: OTHER_PROJECT, queries: [{ keyword: "asn lookup" }] },
+      arguments: {
+        projectId: OTHER_PROJECT,
+        queries: [{ keyword: "asn lookup" }],
+      },
     });
     expect(result.isError).toBe(true);
-    expect(JSON.stringify(result.content)).toMatch(/FORBIDDEN|forbidden|not allowed|access/i);
+    expect(JSON.stringify(result.content)).toMatch(
+      /FORBIDDEN|forbidden|not allowed|access/i,
+    );
   });
 });

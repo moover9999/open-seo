@@ -15,6 +15,7 @@ import { MCP_SCOPE } from "@/lib/oauth-resource";
 import { resolveCloudflareAccessContext } from "@/middleware/ensure-user/cloudflareAccess";
 import {
   ensureLocalWorkspaceOrganization,
+  ensureUserRecord,
   resolveLocalNoAuthContext,
 } from "@/middleware/ensure-user/delegated";
 import {
@@ -296,26 +297,54 @@ export async function handleSelfHostedOpenSeoMcpRequest(
 const machineCredential = /^[a-f0-9]{64}$/;
 const projectIdSchema = z.uuid();
 
+function credentialMatches(token: string, hash: string) {
+  return timingSafeEqual(
+    createHash("sha256").update(token).digest(),
+    Buffer.from(hash, "hex"),
+  );
+}
+
+// Two machine credentials, each verified by its SHA-256 digest. The Search
+// Console credential reads one project; the operator credential acts like a
+// portal operator in the shared workspace (every tool, including saving,
+// scheduling and spending provider credit). Each is off until its digest is set.
 export async function handleTorchSearchConsoleMcpRequest(
   request: Request,
-  env: Pick<Env, "OPENSEO_MCP_TOKEN_SHA256" | "OPENSEO_MCP_PROJECT_ID">,
+  env: Pick<
+    Env,
+    | "OPENSEO_MCP_TOKEN_SHA256"
+    | "OPENSEO_MCP_PROJECT_ID"
+    | "OPENSEO_MCP_OPERATOR_TOKEN_SHA256"
+  >,
   ctx: ExecutionContext,
 ): Promise<Response> {
-  const hash = env.OPENSEO_MCP_TOKEN_SHA256;
   const project = projectIdSchema.safeParse(env.OPENSEO_MCP_PROJECT_ID);
-  if (!hash || !machineCredential.test(hash) || !project.success) {
+  const scopedHash =
+    env.OPENSEO_MCP_TOKEN_SHA256 &&
+    machineCredential.test(env.OPENSEO_MCP_TOKEN_SHA256) &&
+    project.success
+      ? env.OPENSEO_MCP_TOKEN_SHA256
+      : null;
+  const operatorHash =
+    env.OPENSEO_MCP_OPERATOR_TOKEN_SHA256 &&
+    machineCredential.test(env.OPENSEO_MCP_OPERATOR_TOKEN_SHA256)
+      ? env.OPENSEO_MCP_OPERATOR_TOKEN_SHA256
+      : null;
+  if (!scopedHash && !operatorHash) {
     return new Response("Not found", { status: 404 });
   }
 
   const authorization = request.headers.get("authorization") ?? "";
   const token = /^Bearer ([a-f0-9]{64})$/.exec(authorization)?.[1];
-  if (
-    !token ||
-    !timingSafeEqual(
-      createHash("sha256").update(token).digest(),
-      Buffer.from(hash, "hex"),
-    )
-  ) {
+  const isOperator =
+    !!token && !!operatorHash && credentialMatches(token, operatorHash);
+  const isScoped =
+    !isOperator &&
+    !!token &&
+    !!scopedHash &&
+    project.success &&
+    credentialMatches(token, scopedHash);
+  if (!isOperator && !isScoped) {
     return new Response("MCP bearer credential required", {
       status: 401,
       headers: {
@@ -325,14 +354,26 @@ export async function handleTorchSearchConsoleMcpRequest(
     });
   }
 
-  const props = createWorkersOAuthMcpProps({
-    userId: "service:search-console",
-    userEmail: "search-console@localhost",
-    organizationId: await ensureLocalWorkspaceOrganization(),
-    role: "member",
-    gscProjectId: project.data,
-    baseUrl: getPublicOrigin(request),
-  });
+  const organizationId = await ensureLocalWorkspaceOrganization();
+  const props = isOperator
+    ? createWorkersOAuthMcpProps({
+        userId: "service:mcp-operator",
+        userEmail: await ensureUserRecord(
+          "service:mcp-operator",
+          "mcp-operator@localhost",
+        ),
+        organizationId,
+        role: "owner",
+        baseUrl: getPublicOrigin(request),
+      })
+    : createWorkersOAuthMcpProps({
+        userId: "service:search-console",
+        userEmail: "search-console@localhost",
+        organizationId,
+        role: "member",
+        gscProjectId: project.success ? project.data : undefined,
+        baseUrl: getPublicOrigin(request),
+      });
   const response = await createRequestHandler(props, false)(request, env, ctx);
   const headers = new Headers(response.headers);
   headers.set("Cache-Control", "no-store");

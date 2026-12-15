@@ -54,6 +54,12 @@ With `AUTH_MODE=torch_portal`, the fork can serve `/mcp` with read access to one
 
 The connection can list the configured project, read search performance, and inspect URL indexing. It can also run **read-only research for that same project**: `research_keywords`, `get_keyword_metrics`, `get_suggested_keywords`, `get_serp_results`, `get_domain_overview`, `get_domain_keyword_suggestions` and `get_backlinks_overview`. These go through the same project check as the Search Console tools, so any other project id is refused. They use your `DATAFORSEO_API_KEY`, which DataForSEO bills per request, so the connection has a daily call budget: set `OPENSEO_MCP_DAILY_RESEARCH_CALLS` (default 100; `0` switches research off; a bulk call counts once; the count resets at 00:00 UTC and on restart). Nothing on this connection can save, schedule, create or delete. To revoke it, remove the digest and redeploy. To rotate it, save a fresh token client-side and deploy its new digest. The route returns `404` if either setting is missing or malformed.
 
+### Operator MCP credential
+
+A second, separate credential gives an MCP client the same access as a portal user with the operator role: every project in the Torch workspace and every tool, including saving project context, AI visibility tracking, schedules and anything that spends DataForSEO credit. Use it only for a trusted client you run yourself, and keep the read-only credential above for unattended jobs.
+
+Generate a token the same way and set `OPENSEO_MCP_OPERATOR_TOKEN_SHA256` to its SHA-256 digest. It works without `OPENSEO_MCP_PROJECT_ID`. Actions taken with it are recorded as the user `mcp-operator@localhost`. To revoke it, remove the digest and redeploy.
+
 ## Telemetry
 
 OpenSEO collects anonymized telemetry for core usage events: heartbeats with aggregate counts (installs, users, projects, feature usage) tied to a random install ID, sent every 5 minutes during the first two hours after install, then at most once daily. Telemetry also includes failed setup check names and statuses, never values or error messages. No URLs, keywords, prompts, emails, or IP-derived location are collected, and idle installs send nothing.
