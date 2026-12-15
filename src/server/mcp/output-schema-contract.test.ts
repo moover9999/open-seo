@@ -174,6 +174,13 @@ describe("Torch Search Console tool scope", () => {
           "get_domain_overview",
           "get_domain_keyword_suggestions",
           "get_backlinks_overview",
+          // Stored AI visibility reads: no credits, no collection, no schedule changes.
+          "get_ai_visibility_tracker",
+          "get_ai_visibility_run",
+          "get_ai_visibility_results",
+          "get_ai_visibility_sources",
+          "get_ai_visibility_answer",
+          "get_ai_visibility_trend",
         ]),
       );
       for (const name of [

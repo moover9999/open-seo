@@ -412,6 +412,15 @@ export function createOpenSeoMcpServer(
     register(withScopedResearchBudget(getDomainOverviewTool, dailyLimit));
     register(withScopedResearchBudget(getDomainKeywordSuggestionsTool, dailyLimit));
     register(withScopedResearchBudget(getBacklinksOverviewTool, dailyLimit));
+    // Stored AI visibility answers and the pages they cite, for the same project. These only read
+    // what the owner's tracker already collected: no credits, no collection, no schedule changes.
+    // Setting prompts, engines, budgets and schedules stays with the owner in the app.
+    register(getAiVisibilityTrackerTool);
+    register(getAiVisibilityRunTool);
+    register(getAiVisibilityResultsTool);
+    register(getAiVisibilitySourcesTool);
+    register(getAiVisibilityAnswerTool);
+    register(getAiVisibilityTrendTool);
     return server;
   }
 
