@@ -132,11 +132,10 @@ const HOST_NAMES = { coolify: 'Coolify', openship: 'Openship', other: 'the hosti
  * "let my agent deploy it" on the Build an app page (a new app with no secret only), the agent may push its
  * own branch and use the host's tooling, within limits the text spells out.
  */
-export function stepFour({ draft, api, portal, deployNotes = '' }) {
+export function stepFour({ draft, api, deployNotes = '' }) {
   const apiText = trimSlash(api || '');
-  const portalText = trimSlash(portal || '');
   const pkce = draft.signIn === 'pkce';
-  const next = `an admin gives people access (Admin > App access > Plug-in apps > Who can open), unless the portal already made it live for the human. \`ship\` says which, and who can open it. The human can also try it with "Test open" on ${portalText}/build-an-app.html.`;
+  const next = `an admin gives people access (Admin > App access > Plug-in apps > Who can open), unless the portal already made it live for the human. \`ship\` says which, and who can open it. The human can also try it with "Test open" in the portal's Developer console.`;
   if (draft.deployBy !== 'agent' || !pkce) {
     return `STEP 4. Hand back. Commit. Do NOT push, deploy or set any secret yourself. Tell the human:
   1. Deploy the app at its real address. ${pkce
@@ -207,12 +206,41 @@ export function taskVars({ draft, api, portal, deployNotes = '' }) {
 
 const VERDICT_WORDS = { passed: 'PASSED', failed: 'FAILED', running: 'still running', error: 'could not finish' };
 
+// The names of an app's states, said the same way as the portal's pages (js/app-status.js; a test keeps them equal).
+// The label reads the status and the checks together: "pending" alone also means "never checked".
+export const APP_STATES = {
+  unchecked: 'Not checked yet',
+  checking: 'Checking',
+  fixes: 'Needs fixes',
+  waiting: 'Passed, waiting for an admin',
+  live: 'Live',
+  suspended: 'Suspended',
+  declined: 'Declined by an admin'
+};
+
+/** The state of an app row; `verification` is the latest portal run when the row does not say. */
+export function appState(app, verification) {
+  if (!app) return 'unchecked';
+  const checks = app.verificationStatus || verification?.status;
+  if (app.status === 'approved') return 'live';
+  if (app.status === 'suspended') return 'suspended';
+  if (checks === 'running') return 'checking';
+  if (app.status === 'rejected') return app.reviewedBy && app.reviewedBy !== 'verifier' && checks !== 'failed' ? 'declined' : 'fixes';
+  if (checks === 'failed') return 'fixes';
+  if (checks === 'passed') return 'waiting';
+  return 'unchecked';
+}
+
+export const appStateLabel = (app, verification) => APP_STATES[appState(app, verification)];
+
 /** The portal's own checks, as lines for the terminal. */
 export function describeVerification(verification) {
   if (!verification) return ['No portal check has run yet.'];
   const lines = [`Portal checks: ${VERDICT_WORDS[verification.status] || verification.status}.`];
   const summary = verification.summary || {};
-  if (summary.passed !== undefined) lines.push(`  ${summary.passed || 0} passed, ${summary.failed || 0} failed, ${summary.warnings || 0} warnings.`);
+  // The verifier's summary counts failures as `blockers` (older portal runs said `failed`).
+  const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  if (summary.passed !== undefined) lines.push(`  ${summary.passed || 0} passed, ${count(summary.blockers ?? summary.failed ?? 0, 'problem')} to fix, ${count(summary.warnings || 0, 'warning')}.`);
   for (const problem of verification.problems || []) {
     lines.push(`  FAIL ${problem.id}: ${problem.message}`);
     if (problem.fix) lines.push(`       Fix: ${problem.fix}`);
@@ -231,7 +259,7 @@ export function nextStep(state) {
     const who = openTo.length ? ` It is open to: ${openTo.join(', ')}.` : '';
     return `The app is live.${who} Open it from the portal launcher.${asked.length ? ` You asked for it to be open to ${asked.join(', ')}: an admin grants that (Admin > App access > Plug-in apps), and has been asked to.` : ''}`;
   }
-  if (verdict === 'passed') return 'Checks passed. An admin has to say who may open it (Admin > App access > Plug-in apps > Who can open). You can try it yourself meanwhile with Test open on the Build an app page.';
+  if (verdict === 'passed') return 'An admin has to say who may open it (Admin > App access > Plug-in apps > Who can open). You can try it yourself meanwhile with Test open in the Developer console.';
   if (status === 'suspended') return 'The app is suspended. Fix what the report lists, then run ship again.';
   return 'Fix what the report lists, redeploy if the app changed, then run ship again.';
 }

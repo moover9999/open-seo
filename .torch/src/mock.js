@@ -98,7 +98,8 @@ export async function startMockHrm(options = {}) {
   const rolesFor = (user, app) => {
     const declared = ['user', ...app.roles.map((role) => role.key)];
     if (user.noAccess || (user.apps && !user.apps.includes(app.key))) return [];
-    return (user.roles || ['user']).flatMap((role) => (role === '*' ? declared : [role])).filter((role) => declared.includes(role));
+    // A Set: '*' (every declared role) already includes 'user', which would otherwise appear twice.
+    return [...new Set((user.roles || ['user']).flatMap((role) => (role === '*' ? declared : [role])).filter((role) => declared.includes(role)))];
   };
 
   // The stand-in approves every scope an app asks for (the real portal makes an admin approve the sensitive ones) and
