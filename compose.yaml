@@ -8,12 +8,12 @@ services:
       dockerfile: deploy/docker/Dockerfile
     restart: unless-stopped
     # Fork-specific: cap memory so a leak can't OOM the whole host. The app
-    # idles near 1 GiB, but the entrypoint's startup build peaks near 2.8 GiB
-    # (measured 2026-12-15), so the cap must stay above that or the container
-    # crash-loops. Swap allowance is 1.5x the cap. Override per host with
-    # OPEN_SEO_MEM_LIMIT / OPEN_SEO_MEMSWAP_LIMIT.
-    mem_limit: ${OPEN_SEO_MEM_LIMIT:-3g}
-    memswap_limit: ${OPEN_SEO_MEMSWAP_LIMIT:-4608m}
+    # idles near 1 GiB, but the entrypoint's startup build peaks near 3 GiB
+    # (2.8 GiB on 2026-12-15, 3036 MiB on 2026-12-16), so the cap must stay
+    # well above that or the container crash-loops. Swap allowance is 1.5 GiB
+    # on top. Override per host with OPEN_SEO_MEM_LIMIT / OPEN_SEO_MEMSWAP_LIMIT.
+    mem_limit: ${OPEN_SEO_MEM_LIMIT:-3584m}
+    memswap_limit: ${OPEN_SEO_MEMSWAP_LIMIT:-5120m}
     # Forward EVERY .env value into the container. The explicit `environment:`
     # list below still wins for the values it names — without this, any .env
     # value not listed there (e.g. OPENROUTER_API_KEY) silently never reached

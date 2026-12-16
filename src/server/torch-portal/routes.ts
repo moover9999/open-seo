@@ -7,6 +7,7 @@ import {
   verifyTorchToken,
   type TorchIdentity,
 } from "./identity";
+import { TORCH_SDK_REPORT } from "./sdk-version";
 
 // The few endpoints AUTH_MODE=torch_portal adds next to the app's own routes
 // (server.ts calls this first):
@@ -225,6 +226,8 @@ export async function handleTorchPortalRequest(
             clientId: TORCH_APP_KEY,
             code: body.data.code,
             ...(body.data.verifier ? { codeVerifier: body.data.verifier } : {}),
+            // Which SDK kit this app is on, so the portal's update notice clears.
+            sdk: TORCH_SDK_REPORT,
           },
         });
         return startSession(request, deps, status, data);
