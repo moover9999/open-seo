@@ -1,7 +1,9 @@
 import { generateKeyPair, SignJWT, type CryptoKey } from "jose";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { verifyTorchToken } from "./identity";
+import kit from "../../../.torch/version.json";
 import { handleTorchPortalRequest } from "./routes";
+import { TORCH_SDK_REPORT } from "./sdk-version";
 
 const API = "https://hr.example.com";
 let signing: CryptoKey;
@@ -135,7 +137,13 @@ describe("portal routes", () => {
       clientId: "open_seo",
       code: "tlc_1",
       codeVerifier: "v".repeat(43),
+      sdk: `node/${kit.sdk}`,
     });
+  });
+
+  it("reports the vendored SDK kit's version in the form the portal accepts", () => {
+    expect(TORCH_SDK_REPORT).toBe(`node/${kit.sdk}`);
+    expect(TORCH_SDK_REPORT).toMatch(/^node\/\d{1,3}\.\d{1,3}\.\d{1,3}$/);
   });
 
   it("renews the session with the portal and sets the new token as the cookie", async () => {
