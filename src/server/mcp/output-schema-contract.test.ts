@@ -174,6 +174,9 @@ describe("Torch Search Console tool scope", () => {
           "get_domain_overview",
           "get_domain_keyword_suggestions",
           "get_backlinks_overview",
+          // Competitor gap reads, budgeted like the research above.
+          "get_ranked_keywords",
+          "get_backlinks_profile",
           // Stored AI visibility reads: no credits, no collection, no schedule changes.
           "get_ai_visibility_tracker",
           "get_ai_visibility_run",

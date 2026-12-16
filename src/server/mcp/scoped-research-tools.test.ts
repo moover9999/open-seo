@@ -98,6 +98,8 @@ describe("scoped Search Console connection", () => {
         "get_domain_overview",
         "get_domain_keyword_suggestions",
         "get_backlinks_overview",
+        "get_ranked_keywords",
+        "get_backlinks_profile",
         "get_ai_visibility_tracker",
         "get_ai_visibility_run",
         "get_ai_visibility_results",
@@ -158,5 +160,23 @@ describe("scoped Search Console connection", () => {
     expect(JSON.stringify(result.content)).toMatch(
       /FORBIDDEN|forbidden|not allowed|access/i,
     );
+  });
+
+  it("refuses competitor gap reads on any project other than the bound one", async () => {
+    resetScopedResearchUsage();
+    const client = await connect(true);
+    for (const [name, args] of [
+      ["get_ranked_keywords", { target: "example.com" }],
+      ["get_backlinks_profile", { target: "example.com" }],
+    ] as const) {
+      const result = await client.callTool({
+        name,
+        arguments: { projectId: OTHER_PROJECT, ...args },
+      });
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.content)).toMatch(
+        /FORBIDDEN|forbidden|not allowed|access/i,
+      );
+    }
   });
 });
